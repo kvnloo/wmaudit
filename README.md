@@ -21,8 +21,8 @@ from the training data solves all of them.
 
 Give it published scores as well, and it tests every model against these policies.
 
-This is version 0.1. It comes with four real benchmarks: Two-Room, Cube, Push-T and Grid9. You can [run it](#use-it) on
-those, or [on your own](#audit-your-own-benchmark).
+This is version 0.1. It comes with five real benchmarks: Two-Room, Cube, Push-T, Reacher and Grid9. You can [run
+it](#use-it) on those, or [on your own](#audit-your-own-benchmark).
 
 ## Two-Room
 
@@ -198,6 +198,49 @@ with the full lookup (99.7%). CleanJepa's `eval_plan.py` [runs such a lookup
 itself](https://github.com/HappyFox001/CleanJepa/pull/205) with `--held-out --lookup`: one that compares images and
 copies only the demonstrations that the model trained on.
 
+## Reacher
+
+The last of LeWM's four worlds is the Reacher of the [DeepMind Control
+Suite](https://github.com/google-deepmind/dm_control): an arm with two joints turns in a plane. The tasks are made as in
+Two-Room: start at a random frame of the training data, and bring both joints within 0.05 radians (3 degrees) of the
+angles they had 25 steps later. The budget is 50 steps. The target that the original Reacher is about plays no part.
+
+| Policy | Solved |
+| --- | ---: |
+| Do nothing | 1% |
+| Random actions | 12% |
+| Straight to the goal, as if the arm could stop at once | 100% |
+| Lookup, angles and speeds | 100% |
+| Lookup, angles and speeds, without the episode that the task was cut from | 99.6% |
+| Lookup, angles only, without the episode that the task was cut from | 98% |
+| Lookup, angles and speeds, with 100 of the 10,000 episodes | 81% |
+| PLDM and DINO-WM (published) | 79% |
+| LeWM (published) | 87% |
+
+Again, the reference policies ran on 1,000 tasks and the models on LeWM's 50. LeWM's paper has a similar score for
+random actions, 11%. As in Cube and Push-T, the reference policies know the exact state, while the models see images.
+Those show the angles of the joints, but not how fast they turn, so one of the lookups sees only the angles.
+
+- **No task takes planning.** LeWM's evaluation checks for success after each of the two physics steps of an action, and
+  stops as soon as both joints are within the tolerance. So the arm only has to pass through the goal, not stop there,
+  and turning both joints toward their goal angles at full torque solves all 1,000 tasks. All three published scores are
+  clearly below that. [CLEAR-LeWM](https://github.com/DavidSunok/CLEAR-LeWM) ran LeWM's released model on 100 tasks
+  drawn the same way, and it solved 87. Full torque solves all 100 (p < 0.001).
+- **Memory is enough.** Every task is cut from a training episode, but the lookup does not need that episode: without
+  it, the lookup still solves 99.6%. The other 9,999 episodes contain a whole solution for only 2.4% of tasks, but the
+  lookup looks again after every step and strings pieces together. Seeing only the angles, and without the task's own
+  episode, it solves 98%.
+- **The training data come from random actions.** LeWM's paper says that a Soft Actor-Critic policy collected them. But
+  the first actions of the first ten episodes are exactly the first draws of stable-worldmodel's random policy, seeded
+  as in the script that collected the data, and all actions have the mean and spread of uniform random numbers.
+- **Goals farther ahead change nothing.** With goals 50 steps ahead and a budget of 100, or 75 steps ahead and a budget
+  of 150, full torque still solves all 1,000 tasks, and the lookup without the task's own episode 99.9%.
+
+This does not show that the models cannot plan, or that they memorise. But full torque and copying each solve all 1,000
+tasks here, so a score on LeWM's Reacher cannot show that a model plans.
+[CLEAR-LeWM](https://github.com/DavidSunok/CLEAR-LeWM) proposes stricter tests, in which the fingertip has to stay at
+the goal. The full report is in [reports/reacher.md](reports/reacher.md).
+
 ## Grid9
 
 Grid9 is a suite of six 9x9 grid worlds from [CleanJepa](https://github.com/HappyFox001/CleanJepa). Seven models have
@@ -287,6 +330,20 @@ The first time, that reads 100 MB of LeWM's training data from [Hugging
 Face](https://huggingface.co/datasets/galilai-group/lewm-pusht) and keeps 84 MB of them in `~/.cache/wmaudit`. Then it
 takes about 2 minutes. Names such as `pusht-50-100` work as well.
 
+Reacher needs MuJoCo, like Cube, and 4 GB of memory as well:
+
+```bash
+pip install "wmaudit[reacher] @ git+https://github.com/plouis01/wmaudit"
+```
+
+```bash
+wmaudit reacher --runs 2
+```
+
+The first time, that reads 64 MB of LeWM's training data from [a copy on Hugging
+Face](https://huggingface.co/datasets/fracapuano/lewm-reacher) and keeps 48 MB of them in `~/.cache/wmaudit`. Then it
+takes about a minute and a half. Names such as `reacher-50-100` work as well.
+
 Grid9 needs CleanJepa:
 
 ```bash
@@ -297,8 +354,8 @@ pip install "wmaudit[grid9] @ git+https://github.com/plouis01/wmaudit"
 wmaudit grid9-l0
 ```
 
-These commands wrote the four full reports. They read the `scores` folder, so run them in a clone of this repository.
-On an Apple M2, they take about 60, 80, 150 and 10 minutes:
+These commands wrote the five full reports. They read the `scores` folder, so run them in a clone of this repository.
+On an Apple M2, they take about 60, 80, 150, 120 and 10 minutes:
 
 ```bash
 wmaudit tworoom tworoom-50-100 tworoom-75-150 --sizes 10 30 100 300 1000 --scores scores/tworoom-lewm-paper.json --out reports/tworoom
@@ -310,6 +367,10 @@ wmaudit cube cube-from-10 cube-50-100 cube-75-150 --sizes 10 30 100 300 1000 --s
 
 ```bash
 wmaudit pusht pusht-50-100 pusht-75-150 --sizes 101 303 1010 3030 10100 --scores scores/pusht-lewm-paper.json --out reports/pusht
+```
+
+```bash
+wmaudit reacher reacher-50-100 reacher-75-150 --sizes 10 30 100 300 1000 --scores scores/reacher-lewm-paper.json --out reports/reacher
 ```
 
 ```bash
@@ -433,17 +494,21 @@ MyModel())`.
 - The lookup is one simple kind of memory. A high score proves that memory is enough; a low score does not prove that it
   is not. The `pixels` version compares small thumbnails (in Grid9, the mean colour of each cell; in Two-Room, the mean
   brightness of each patch of 14x14 pixels), so noise in the image defeats it.
-- Cube and Push-T have no images here: the recorded ones take another 19 GB and 14 GB, and `wmaudit` has only the parts
-  of the worlds that matter for their physics. So there is no image lookup, and the reference policies know more than
-  the published models.
+- Cube, Push-T and Reacher have no images here: the recorded ones take another 19 GB, 14 GB and 17 GB, and `wmaudit` has
+  only the parts of the worlds that matter for their physics. So there is no image lookup, and the reference policies
+  know more than the published models. In Reacher, the lookup on angles only comes closest: a frame does not show how
+  fast the joints turn either.
 - Intervals cover the luck of drawing tasks, not the luck of training a model. Most published scores come from one
   training run.
 - The limits that raise a flag are judgement calls. They are at the top of [audit.py](src/wmaudit/audit.py).
 - The library behind LeWM put goals 24 steps ahead instead of 25 before its version 0.1.0, so the paper's scores
-  probably belong to slightly nearer goals. That changes little: random actions then solve 27% in Two-Room, 49% in Cube
-  and 4% in Push-T, and the straight line 93%, 86% and 40%. It matters more if every task of Cube starts at step 10:
-  with the nearer goals, 5% of them start solved. LeWM's 5% were reported before that version, so they may be just
-  those.
+  probably belong to slightly nearer goals. That changes little: random actions then solve 27% in Two-Room, 49% in Cube,
+  4% in Push-T and 12% in Reacher, and the straight line 93%, 86%, 40% and 99.9%. It matters more if every task of Cube
+  starts at step 10: with the nearer goals, 5% of them start solved. LeWM's 5% were reported before that version, so
+  they may be just those.
+- The same library counted Reacher's success within 0.1 radians, twice today's tolerance, from 11 to 16 March 2026. The
+  first version of LeWM's paper came out on 13 March. With today's tolerance, LeWM's released model solved 87 of
+  CLEAR-LeWM's 100 tasks, close to the paper's 87%.
 
 ## Related work
 
@@ -456,6 +521,9 @@ MyModel())`.
   do not start solved. It solves 50% of them, and 69% of all tasks. Here, the straight line solves 75% and 85%.
 - [Bhosikar et al.](https://arxiv.org/abs/2611.00427) mislead LeWM with altered goal images. They report that 73% of
   Cube's tasks start solved. That is the count without the cube's height. With it, as in LeWM's evaluation, it is 37%.
+- [CLEAR-LeWM](https://github.com/DavidSunok/CLEAR-LeWM) reruns LeWM's released models on fixed lists of tasks, and
+  publishes how each task went. It also proposes stricter tests: in Reacher, the fingertip has to stay at the goal for
+  two steps.
 - [PushT-Pro](https://haddyalchaer.com/pusht-pro) reports that a lookup solves 90% of the 50 Push-T tasks it ran LeWM
   on, and found the 101 replays of each demonstration. It proposes harder tasks, with distant goals and training data
   from a scripted explorer. The idea for this tool comes from its lookup.
@@ -466,7 +534,7 @@ Is a number here wrong, or is a benchmark missing? Please open an issue. To chan
 run the tests, which take 2 minutes:
 
 ```bash
-pip install -e ".[grid9,cube,pusht,test]"
+pip install -e ".[grid9,cube,pusht,reacher,test]"
 ```
 
 ```bash
@@ -482,8 +550,13 @@ pytest
   Two-Room](https://huggingface.co/datasets/quentinll/lewm-tworooms)
 - `tests/cube.npz`: [LeWM's data for Cube](https://huggingface.co/datasets/galilai-group/ogb_cube_single)
 - `tests/pusht.npz`: [LeWM's data for Push-T](https://huggingface.co/datasets/galilai-group/lewm-pusht)
+- `tests/reacher.npz`: [LeWM's data for Reacher](https://huggingface.co/datasets/quentinll/lewm-reacher), from [a
+  copy](https://huggingface.co/datasets/fracapuano/lewm-reacher)
 - `src/wmaudit/benchmarks/ogbench_cube`: [OGBench](https://github.com/seohongpark/ogbench). The robot in it comes from
   [MuJoCo Menagerie](https://github.com/google-deepmind/mujoco_menagerie), and is under BSD licences instead
+- `src/wmaudit/benchmarks/dmcontrol_reacher`: [the DeepMind Control
+  Suite](https://github.com/google-deepmind/dm_control), under the Apache licence 2.0 instead
 - `tests/wm_eval`: wm-eval
 
-The Two-Room, Cube and Push-T scores were read from a figure in [LeWM's paper](https://arxiv.org/abs/2603.19312).
+The Two-Room, Cube, Push-T and Reacher scores were read from a figure in [LeWM's
+paper](https://arxiv.org/abs/2603.19312).

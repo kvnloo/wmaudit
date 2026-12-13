@@ -31,6 +31,7 @@ grid9 = ["cleanjepa>=0.5.1"]
 # but does not say so.
 cube = ["mujoco>=3.5", "pylance>=15", "numpy>=2; python_version >= '3.11'"]
 pusht = ["pymunk>=7", "pylance>=15", "numpy>=2; python_version >= '3.11'"]
+reacher = ["mujoco>=3.5", "pylance>=15", "numpy>=2; python_version >= '3.11'"]
 test = ["pytest>=7", "scipy"]
 
 [project.scripts]
@@ -43,6 +44,7 @@ where = ["src"]
 "wmaudit.benchmarks.cleanjepa_grid9" = ["LICENSE"]
 "wmaudit.benchmarks.lewm_tworoom" = ["LICENSE", "recording.npz"]
 "wmaudit.benchmarks.ogbench_cube" = ["LICENSE", "world.xml"]
+"wmaudit.benchmarks.dmcontrol_reacher" = ["LICENSE", "reacher.xml", "common/*.xml"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

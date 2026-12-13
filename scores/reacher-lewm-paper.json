@@ -1,0 +1,12 @@
+{
+  "source": "LeWM, arXiv 2603.19312v3, Figure 6. The bars are 86.67 for LeWM, 78.67 for PLDM and 79.33 for DINO-WM.",
+  "note": "The bars are no whole number of 50 tasks, but 130, 118 and 119 of 150, so they are probably means of three training runs on the same 50 tasks. They are given as the nearest number of 50. The figure shows 10.67 for random actions, and no other models.",
+  "tasks": 50,
+  "solved": {
+    "reacher": {
+      "LeWM": 43,
+      "PLDM": 39,
+      "DINO-WM": 40
+    }
+  }
+}

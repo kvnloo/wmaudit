@@ -1,0 +1,140 @@
+{
+ "wmaudit": "0.1.0",
+ "results": [
+  {
+   "name": "reacher",
+   "budget": 50,
+   "tasks": 50,
+   "runs": 20,
+   "episodes": 10000,
+   "frames": 2010000,
+   "copies": false,
+   "solved": {
+    "do nothing": 12,
+    "random actions": 124,
+    "straight to the goal": 1000,
+    "lookup (state)": 1000,
+    "lookup (state, own episode hidden)": 996,
+    "lookup (pose)": 1000,
+    "lookup (pose, own episode hidden)": 976,
+    "best possible": 1000
+   },
+   "solved_at_start": 8,
+   "cut_from_training": 1000,
+   "recorded": 1000,
+   "recorded_elsewhere": 24,
+   "by_size": {
+    "10": {
+     "lookup (state)": 283,
+     "lookup (pose)": 311
+    },
+    "30": {
+     "lookup (state)": 524,
+     "lookup (pose)": 586
+    },
+    "100": {
+     "lookup (state)": 813,
+     "lookup (pose)": 811
+    },
+    "300": {
+     "lookup (state)": 938,
+     "lookup (pose)": 917
+    },
+    "1000": {
+     "lookup (state)": 981,
+     "lookup (pose)": 969
+    }
+   }
+  },
+  {
+   "name": "reacher-50-100",
+   "budget": 100,
+   "tasks": 50,
+   "runs": 20,
+   "episodes": 10000,
+   "frames": 2010000,
+   "copies": false,
+   "solved": {
+    "do nothing": 6,
+    "random actions": 102,
+    "straight to the goal": 1000,
+    "lookup (state)": 1000,
+    "lookup (state, own episode hidden)": 999,
+    "lookup (pose)": 1000,
+    "lookup (pose, own episode hidden)": 997,
+    "best possible": 1000
+   },
+   "solved_at_start": 2,
+   "cut_from_training": 1000,
+   "recorded": 1000,
+   "recorded_elsewhere": 21,
+   "by_size": {
+    "10": {
+     "lookup (state)": 316,
+     "lookup (pose)": 313
+    },
+    "30": {
+     "lookup (state)": 583,
+     "lookup (pose)": 616
+    },
+    "100": {
+     "lookup (state)": 881,
+     "lookup (pose)": 876
+    },
+    "300": {
+     "lookup (state)": 961,
+     "lookup (pose)": 950
+    },
+    "1000": {
+     "lookup (state)": 985,
+     "lookup (pose)": 979
+    }
+   }
+  },
+  {
+   "name": "reacher-75-150",
+   "budget": 150,
+   "tasks": 50,
+   "runs": 20,
+   "episodes": 10000,
+   "frames": 2010000,
+   "copies": false,
+   "solved": {
+    "do nothing": 5,
+    "random actions": 116,
+    "straight to the goal": 1000,
+    "lookup (state)": 1000,
+    "lookup (state, own episode hidden)": 999,
+    "lookup (pose)": 999,
+    "lookup (pose, own episode hidden)": 1000,
+    "best possible": 1000
+   },
+   "solved_at_start": 3,
+   "cut_from_training": 1000,
+   "recorded": 1000,
+   "recorded_elsewhere": 21,
+   "by_size": {
+    "10": {
+     "lookup (state)": 334,
+     "lookup (pose)": 326
+    },
+    "30": {
+     "lookup (state)": 630,
+     "lookup (pose)": 659
+    },
+    "100": {
+     "lookup (state)": 896,
+     "lookup (pose)": 881
+    },
+    "300": {
+     "lookup (state)": 973,
+     "lookup (pose)": 957
+    },
+    "1000": {
+     "lookup (state)": 997,
+     "lookup (pose)": 983
+    }
+   }
+  }
+ ]
+}

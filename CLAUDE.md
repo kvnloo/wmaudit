@@ -10,14 +10,16 @@ training data contains the answers, and how large a difference between two model
   so CI tests the oldest version allowed and the newest.
 - The Cube adapter needs `mujoco`, and `pylance` to read its training data: 370 MB, kept in `~/.cache/wmaudit`.
 - The Push-T adapter needs `pymunk`, and `pylance` to read its training data: 84 MB, kept there too.
+- The Reacher adapter needs `mujoco`, and `pylance` to read its training data: 48 MB, kept there too.
 
 ## Commands
 
-- Set up: `python3 -m venv .venv && .venv/bin/pip install -e ".[grid9,cube,pusht,test]"`
+- Set up: `python3 -m venv .venv && .venv/bin/pip install -e ".[grid9,cube,pusht,reacher,test]"`
 - Test: `.venv/bin/python -m pytest` (2 minutes)
 - Fast tests: `.venv/bin/python -m pytest tests/test_stats.py tests/test_audit.py tests/test_cli.py` (20 seconds)
 - Slow tests: `.venv/bin/python -m pytest -m slow` (8 minutes: numbers in README.md that are not in `reports/`. Those
-  on Cube and Push-T are skipped until `wmaudit cube` and `wmaudit pusht` have fetched their training data)
+  on Cube, Push-T and Reacher are skipped until `wmaudit cube`, `wmaudit pusht` and `wmaudit reacher` have fetched their
+  training data)
 - Lint and format: `ruff check src tests && ruff format src tests`
 - Audit: `.venv/bin/wmaudit tworoom --runs 2` (the commands that write `reports/` are in README.md)
 - CI: `.github/workflows/ci.yml` runs lint and the default tests, on the oldest Python, numpy, MuJoCo, pymunk and
@@ -40,13 +42,15 @@ training data contains the answers, and how large a difference between two model
 - Every check needs a test where the right answer is known in advance: plant the flaw in `benchmarks/locks.py`.
 - An adapter needs tests against the original benchmark's own code or recordings, and against numbers that others
   published (see `tests/test_grid9.py` and `tests/test_tworoom.py`).
-- Numbers in README.md come from `reports/*.json`, with five exceptions. Those on wm-eval's tasks come from
+- Numbers in README.md come from `reports/*.json`, with six exceptions. Those on wm-eval's tasks come from
   `tests/test_tworoom.py`, those on the kinds of Cube tasks, on Cube's episodes and on the tasks of other papers from
   `tests/test_cube.py`, those on the kinds of Push-T tasks, its demonstrations and LeWM's 50 tasks from
-  `tests/test_pusht.py`, and those on distant Grid9 goals from https://github.com/HappyFox001/CleanJepa/issues/154.
+  `tests/test_pusht.py`, those on CLEAR-LeWM's 100 Reacher tasks and on Reacher's training data from
+  `tests/test_reacher.py`, and those on distant Grid9 goals from https://github.com/HappyFox001/CleanJepa/issues/154.
   Those on goals 24 steps ahead are from larger samples, because 1,000 tasks can be 3 points off:
-  `TwoRoom(0, 100_000, 24)`, and `Cube(seed, 50, 24)` and `PushT(seed, 50, 24)` for seeds 0 to 99. Regenerate the
-  reports and run the slow tests when the lookup or an adapter changes.
+  `TwoRoom(0, 100_000, 24)`, and `Cube(seed, 50, 24)`, `PushT(seed, 50, 24)` and `Reacher(seed, 50, 24)` for seeds 0
+  to 99, with random actions drawn from `default_rng([seed, 1])` in Reacher. Regenerate the reports and run the slow
+  tests when the lookup or an adapter changes.
 - `tests/test_readme.py` runs both Python examples in README.md, so keep them complete.
 
 ## Gotchas
@@ -78,6 +82,16 @@ training data contains the answers, and how large a difference between two model
 - When stable-worldmodel sets Push-T to a state, it runs the physics for 10 ms: the agent moves on at its recorded
   speed. `Table` does the same. So the recorded actions miss 3% of goals 75 steps ahead, and `best possible` with them.
 - `tests/pusht.npz` is made by `tests/make_pusht.py`, which needs stable-worldmodel 0.1.1 and pymunk 7.3 or older.
+- Reacher's success counts after each of the two physics steps of an action, as in stable-worldmodel, which stops at the
+  first one that reaches the goal. So passing through the goal is enough, and heading for it at full torque solves all.
+- Reacher's state view counts each joint's speed as the angle it turns in `COAST` = 0.1 s. Counted over one step, a
+  fifth of the recorded solutions found in other episodes miss the goal when replayed, so `recorded` would be too high.
+- LeWM's paper says a Soft Actor-Critic policy collected Reacher's data. They are random actions: the first actions of
+  its episodes are the first draws of stable-worldmodel's `RandomPolicy` with the seed of `collect_reacher.py`.
+- stable-worldmodel counted Reacher's success within 0.1 radians from 11 to 16 March 2026, and 0.05 since then. The
+  first version of LeWM's paper came out on 13 March.
+- `benchmarks/dmcontrol_reacher/*.xml` are unmodified copies from dm_control. Do not edit or format them.
+- `tests/reacher.npz` is made by `tests/make_reacher.py` from the cached training data.
 - Run reports and slow tests one at a time. Their matrix products use every core, so jobs that run side by side slow
   each other down.
 
@@ -92,9 +106,12 @@ training data contains the answers, and how large a difference between two model
   all start at the same frame: `cube-from-10` is a test of grasping
 - @src/wmaudit/benchmarks/pusht.py - adapter for LeWM's Push-T, rebuilt on pymunk. Its tasks are cut from training
   episodes, which are replays of 185 demonstrations
+- @src/wmaudit/benchmarks/reacher.py - adapter for LeWM's Reacher, the arm of the DeepMind Control Suite in MuJoCo. Its
+  tasks are cut from training episodes of random actions, and their goals are joint angles
 - @src/wmaudit/benchmarks/grid9.py - adapter for CleanJepa's Grid9, with an exact solver
 - @scores/grid9-cleanjepa-2026-12-06.json - published totals of seven models (INTACT has two planners, so eight scores)
 - @scores/tworoom-lewm-paper.json - scores read from the bars of Figure 6 in LeWM's paper
-- @scores/cube-lewm-paper.json and @scores/pusht-lewm-paper.json - the same for Cube and Push-T
+- @scores/cube-lewm-paper.json, @scores/pusht-lewm-paper.json and @scores/reacher-lewm-paper.json - the same for Cube,
+  Push-T and Reacher
 - tests/wm_eval/tworoom.csv - 600 new Two-Room tasks, and how LeWM, random actions and an expert did on each of them in
   the original world (published by wm-eval)

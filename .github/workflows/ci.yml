@@ -49,6 +49,6 @@ jobs:
       - name: Install PyTorch (CPU) and wmaudit
         run: |
           pip install torch --index-url https://download.pytorch.org/whl/cpu
-          pip install -e ".[grid9,cube,pusht,test]" \
+          pip install -e ".[grid9,cube,pusht,reacher,test]" \
             "${{ matrix.numpy }}" "${{ matrix.mujoco }}" "${{ matrix.pymunk }}" "${{ matrix.cleanjepa }}"
       - run: pytest --durations=10

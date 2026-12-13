@@ -92,7 +92,12 @@ def test_mistakes_are_explained(arguments, capsys):
 
 @pytest.mark.parametrize(
     "name, extra, package",
-    [("grid9-l0", "grid9", "cleanjepa.worlds"), ("cube-50-100", "cube", "mujoco"), ("pusht", "pusht", "pymunk")],
+    [
+        ("grid9-l0", "grid9", "cleanjepa.worlds"),
+        ("cube-50-100", "cube", "mujoco"),
+        ("pusht", "pusht", "pymunk"),
+        ("reacher", "reacher", "mujoco"),
+    ],
 )
 def test_a_missing_package_says_how_to_install_it(name, extra, package, monkeypatch, capsys):
     monkeypatch.delitem(sys.modules, f"wmaudit.benchmarks.{extra}", raising=False)
