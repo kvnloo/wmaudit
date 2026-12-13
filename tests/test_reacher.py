@@ -75,12 +75,36 @@ LEWM_FAILED = {
     42: [11, 18, 22, 28, 40, 47, 67, 72, 85, 88, 95, 99],
 }
 
+# The tasks that CLEAR-LeWM's random actions solved, by seed and whether the test is strict: on each strict list, from
+# its results/v1.0.0/runs/random-reacher-strict-{0,1,42}.json, and on the tasks of PUBLISHED_ROWS under LeWM's own test,
+# from its results/reference/reacher-official-random-seed42-n100.json.
+RANDOM_SOLVED = {
+    (0, True): [69],
+    (1, True): [5, 11, 19, 22, 24, 62, 69, 92, 93, 96],
+    (42, True): [8, 11, 33, 34, 38, 51, 56, 70, 74, 79, 80, 89, 95],
+    (42, False): [4, 16, 25, 39, 46, 49, 51, 56, 62, 64, 70, 76, 82, 86, 91, 92],
+}
+
 
 class FullTorque(Rest):
     """Full torque toward the goal angles, which is what heading straight for the goal means without the strict test."""
 
     def act(self, bench, active, steps_left):
         return np.sign(bench.target - bench.angles)
+
+
+class PairedRandom(Rest):
+    """CLEAR-LeWM's random actions: stable-worldmodel's `RandomPolicy`, seeded like the list of tasks. It runs the 100
+    tasks at once, and draws the actions of all of them at each step, in float32."""
+
+    def __init__(self, seed: int):
+        self.seed = seed
+
+    def start(self, bench):
+        self.rng = np.random.default_rng(self.seed)
+
+    def act(self, bench, active, steps_left):
+        return self.rng.uniform(-1, 1, (len(bench.source), 2)).astype(np.float32)
 
 
 @pytest.fixture
@@ -314,6 +338,16 @@ def test_strict_tasks_are_the_ones_that_clear_lewm_draws(everything):
     for seed, rows in STRICT_ROWS.items():
         bench = Reacher(seed, tasks=100, strict=True)
         np.testing.assert_array_equal(bench.source * FRAMES + bench.frame, np.array(rows.split(), int))
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("seed, strict", list(RANDOM_SOLVED))
+def test_clear_lewm_random_runs_replay_task_for_task(everything, seed, strict):
+    """Replayed with the same random numbers, CLEAR-LeWM's random actions solve the tasks that they solved in
+    stable-worldmodel's world, and no others. So the tasks, their starts, the physics and both tests of success agree,
+    and its 1 of 100 on seed 0 is what those numbers give, not a bug."""
+    solved = rollout(Reacher(seed, tasks=100, strict=strict), PairedRandom(seed))
+    assert np.flatnonzero(solved).tolist() == RANDOM_SOLVED[seed, strict]
 
 
 @pytest.mark.slow

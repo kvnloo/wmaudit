@@ -219,7 +219,9 @@ angles they had 25 steps later. The budget is 50 steps. The target that the orig
 
 Again, the reference policies ran on 1,000 tasks and the models on LeWM's 50. LeWM's paper has a similar score for
 random actions, 11%. As in Cube and Push-T, the reference policies know the exact state, while the models see images.
-Those show the angles of the joints, but not how fast they turn, so one of the lookups sees only the angles.
+Those show the angles of the joints, but not how fast they turn, so one of the lookups sees only the angles. The rebuilt
+world matches the original: replayed with the same random numbers, CLEAR-LeWM's four runs of random actions end the
+same way on all 400 of their tasks.
 
 - **No task takes planning.** LeWM's evaluation checks for success after each of the two physics steps of an action, and
   stops as soon as both joints are within the tolerance. So the arm only has to pass through the goal, not stop there,

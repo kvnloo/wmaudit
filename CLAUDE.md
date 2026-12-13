@@ -96,6 +96,9 @@ training data contains the answers, and how large a difference between two model
   end two actions in a row within 1 cm of the goal's. Its goal view is the fingertip in a frame and in the one before,
   so that the lookup copies segments that stay at the goal for two steps. Test it against CLEAR-LeWM's
   `results/v1.0.0/runs`, not its `results/reference/reacher-strict-*`, which use an older definition.
+- CLEAR-LeWM's random actions are stable-worldmodel's `RandomPolicy`, seeded like the list of tasks: one float32 draw
+  of (100, 2) actions per step from `default_rng(seed)`. `tests/test_reacher.py` replays its four runs task for task,
+  so its 1 of 100 on strict seed 0 is a rare draw, not a bug.
 - Run reports and slow tests one at a time. Their matrix products use every core, so jobs that run side by side slow
   each other down.
 
