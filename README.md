@@ -194,7 +194,9 @@ Since version 0.8.0, CleanJepa can score models on demonstrations that they neve
 out whole demonstrations](https://github.com/HappyFox001/CleanJepa/pull/167) with `--val-group-key state` (a tenth of
 them, by default), and its `eval_plan.py` then draws the tasks only from those, with `--held-out`. Such a score is to be
 compared with the lookup that does not see the task's demonstration either (63%, with the other 184 demonstrations), not
-with the full lookup (99.7%).
+with the full lookup (99.7%). CleanJepa's `eval_plan.py` [runs such a lookup
+itself](https://github.com/HappyFox001/CleanJepa/pull/205) with `--held-out --lookup`: one that compares images and
+copies only the demonstrations that the model trained on.
 
 ## Grid9
 
