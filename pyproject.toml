@@ -24,8 +24,9 @@ Repository = "https://github.com/plouis01/wmaudit"
 Issues = "https://github.com/plouis01/wmaudit/issues"
 
 [project.optional-dependencies]
-# Pinned: the adapter reads attributes of CleanJepa's planning world that are not a documented API.
-grid9 = ["cleanjepa==0.5.1"]
+# The adapter reads attributes of CleanJepa's planning world that are not a documented API, so CI tests the oldest
+# version allowed and the newest.
+grid9 = ["cleanjepa>=0.5.1"]
 # pylance reads the training data, with pyarrow. From Python 3.11 on, pip picks version 26 of that, which needs numpy 2
 # but does not say so.
 cube = ["mujoco>=3.5", "pylance>=15", "numpy>=2; python_version >= '3.11'"]

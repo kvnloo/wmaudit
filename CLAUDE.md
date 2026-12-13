@@ -6,7 +6,8 @@ training data contains the answers, and how large a difference between two model
 ## Stack
 
 - Python 3.10+. The core and the Two-Room adapter need only numpy.
-- The Grid9 adapter needs torch and `cleanjepa==0.5.1` (pinned: it reads undocumented attributes).
+- The Grid9 adapter needs torch and `cleanjepa>=0.5.1`. It reads undocumented attributes of CleanJepa's planning world,
+  so CI tests the oldest version allowed and the newest.
 - The Cube adapter needs `mujoco`, and `pylance` to read its training data: 370 MB, kept in `~/.cache/wmaudit`.
 - The Push-T adapter needs `pymunk`, and `pylance` to read its training data: 84 MB, kept there too.
 
@@ -19,8 +20,8 @@ training data contains the answers, and how large a difference between two model
   on Cube and Push-T are skipped until `wmaudit cube` and `wmaudit pusht` have fetched their training data)
 - Lint and format: `ruff check src tests && ruff format src tests`
 - Audit: `.venv/bin/wmaudit tworoom --runs 2` (the commands that write `reports/` are in README.md)
-- CI: `.github/workflows/ci.yml` runs lint and the default tests, on the oldest Python, numpy, MuJoCo and pymunk allowed
-  and the newest.
+- CI: `.github/workflows/ci.yml` runs lint and the default tests, on the oldest Python, numpy, MuJoCo, pymunk and
+  CleanJepa allowed and the newest.
 - Deploy: none yet. Not on PyPI; people install it from GitHub, so `main` has to work.
 
 ## Architecture

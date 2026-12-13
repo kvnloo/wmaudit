@@ -32,11 +32,15 @@ jobs:
             numpy: numpy==1.24.*
             mujoco: mujoco==3.5.*
             pymunk: pymunk==7.0.*
+            cleanjepa: cleanjepa==0.5.*
           - python: "3.14"
             numpy: numpy
             mujoco: mujoco
             pymunk: pymunk
-    name: test (Python ${{ matrix.python }}, ${{ matrix.numpy }}, ${{ matrix.mujoco }}, ${{ matrix.pymunk }})
+            cleanjepa: cleanjepa
+    name: >-
+      test (Python ${{ matrix.python }}, ${{ matrix.numpy }}, ${{ matrix.mujoco }}, ${{ matrix.pymunk }},
+      ${{ matrix.cleanjepa }})
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
@@ -45,5 +49,6 @@ jobs:
       - name: Install PyTorch (CPU) and wmaudit
         run: |
           pip install torch --index-url https://download.pytorch.org/whl/cpu
-          pip install -e ".[grid9,cube,pusht,test]" "${{ matrix.numpy }}" "${{ matrix.mujoco }}" "${{ matrix.pymunk }}"
+          pip install -e ".[grid9,cube,pusht,test]" \
+            "${{ matrix.numpy }}" "${{ matrix.mujoco }}" "${{ matrix.pymunk }}" "${{ matrix.cleanjepa }}"
       - run: pytest --durations=10

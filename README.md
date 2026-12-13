@@ -190,11 +190,11 @@ times, so a score on Push-T cannot tell planning from remembering the demonstrat
 [PushT-Pro](https://haddyalchaer.com/pusht-pro) proposes harder tasks for that. The full report is in
 [reports/pusht.md](reports/pusht.md).
 
-CleanJepa can now score models on demonstrations that they never trained on. Its `train_wm.py` [holds out whole
-demonstrations](https://github.com/HappyFox001/CleanJepa/pull/167) with `--val-group-key state` (a tenth of them, by
-default), and its `eval_plan.py` then draws the tasks only from those, with `--held-out`. Such a score is to be compared
-with the lookup that does not see the task's demonstration either (63%, with the other 184 demonstrations), not with the
-full lookup (99.7%).
+Since version 0.8.0, CleanJepa can score models on demonstrations that they never trained on. Its `train_wm.py` [holds
+out whole demonstrations](https://github.com/HappyFox001/CleanJepa/pull/167) with `--val-group-key state` (a tenth of
+them, by default), and its `eval_plan.py` then draws the tasks only from those, with `--held-out`. Such a score is to be
+compared with the lookup that does not see the task's demonstration either (63%, with the other 184 demonstrations), not
+with the full lookup (99.7%).
 
 ## Grid9
 
@@ -225,7 +225,8 @@ those tasks is 13%.
   (with a budget of 16 moves instead of 25), 9% on L1, 0.1% on L2 and 16% on L4, while a perfect planner still solves at
   least 97%. L5 stays easy to copy (99%). On L3, the goal images would have to change as well: they show the agent far
   from the block, which leads planners astray. These numbers are not from the report but from [this proposal to
-  CleanJepa](https://github.com/HappyFox001/CleanJepa/issues/154), which says how to reproduce them.
+  CleanJepa](https://github.com/HappyFox001/CleanJepa/issues/154), which says how to reproduce them. Since version
+  0.7.0, CleanJepa's `eval_plan.py` sets up the tasks of those four levels with `--far`.
 - **L2 is the exception.** Its flicker and drifting square defeat the image lookup. DINO-WM clearly beats it, and is the
   only model there that is clearly better than random moves.
 - **50 tasks are few.** Two models must differ by about 28 points to be told apart reliably. Seeing a 10-point
