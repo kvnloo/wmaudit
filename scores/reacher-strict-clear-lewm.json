@@ -1,0 +1,11 @@
+{
+  "source": "CLEAR-LeWM v1.0.0, https://github.com/DavidSunok/CLEAR-LeWM/tree/18275b66b26899ea451ecdfacf4710a7c3062e5c/results/v1.0.0/runs: official-reacher-strict-0.json, -1.json and -42.json. LeWM's released model, planning with CEM, on the 100 tasks of each of manifests/v0.9/reacher/strict-seed0-n100.json, -seed1- and -seed42-.",
+  "licence": "MIT",
+  "note": "86, 87 and 88 of the three lists of 100 tasks, which reacher-strict draws with seeds 0, 1 and 42. CLEAR-LeWM's random actions solved 1, 10 and 13 of them.",
+  "tasks": 300,
+  "solved": {
+    "reacher-strict": {
+      "LeWM": 261
+    }
+  }
+}

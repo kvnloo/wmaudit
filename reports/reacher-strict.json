@@ -1,0 +1,49 @@
+{
+ "wmaudit": "0.1.0",
+ "results": [
+  {
+   "name": "reacher-strict",
+   "budget": 50,
+   "tasks": 100,
+   "runs": 10,
+   "episodes": 10000,
+   "frames": 2010000,
+   "copies": false,
+   "solved": {
+    "do nothing": 38,
+    "random actions": 156,
+    "straight to the goal": 1000,
+    "lookup (state)": 999,
+    "lookup (state, own episode hidden)": 997,
+    "lookup (pose)": 945,
+    "lookup (pose, own episode hidden)": 911
+   },
+   "solved_at_start": 0,
+   "cut_from_training": 1000,
+   "recorded": 847,
+   "recorded_elsewhere": 21,
+   "by_size": {
+    "10": {
+     "lookup (state)": 213,
+     "lookup (pose)": 220
+    },
+    "30": {
+     "lookup (state)": 404,
+     "lookup (pose)": 449
+    },
+    "100": {
+     "lookup (state)": 719,
+     "lookup (pose)": 748
+    },
+    "300": {
+     "lookup (state)": 863,
+     "lookup (pose)": 830
+    },
+    "1000": {
+     "lookup (state)": 964,
+     "lookup (pose)": 898
+    }
+   }
+  }
+ ]
+}

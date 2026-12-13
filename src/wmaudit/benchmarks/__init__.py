@@ -14,7 +14,9 @@ from wmaudit.benchmark import Benchmark
 
 GRID9 = ("l0", "l1", "l2", "l3", "l4", "l5")
 GOALS = r"(-(?P<offset>\d+)-(?P<budget>\d+))?"
-NAMES = "tworoom, cube, cube-from-10, pusht, reacher, grid9, grid9-l0 to grid9-l5, locks or module:function"
+NAMES = (
+    "tworoom, cube, cube-from-10, pusht, reacher, reacher-strict, grid9, grid9-l0 to grid9-l5, locks or module:function"
+)
 
 
 def find(name: str) -> dict[str, Callable[[int], Benchmark]]:
@@ -22,7 +24,8 @@ def find(name: str) -> dict[str, Callable[[int], Benchmark]]:
 
     Names are `tworoom`, `cube`, `pusht` and `reacher`, `tworoom-50-100` and the like (goals 50 steps ahead, a budget
     of 100 steps; any numbers will do), `cube-from-10` and `cube-50-100-from-10` (every task starts at frame 10 of its
-    episode), `grid9-l0` to `grid9-l5`, `grid9` for all six, `locks`, and `module:function` for your own.
+    episode), `reacher-strict` and `reacher-50-100-strict` (CLEAR-LeWM's strict protocol), `grid9-l0` to `grid9-l5`,
+    `grid9` for all six, `locks`, and `module:function` for your own.
     """
     if name == "locks":
         from wmaudit.benchmarks.locks import Locks
@@ -42,11 +45,11 @@ def find(name: str) -> dict[str, Callable[[int], Benchmark]]:
             from wmaudit.benchmarks.pusht import PushT
 
         return {name: partial(PushT, **numbers(match))}
-    if match := re.fullmatch(rf"reacher{GOALS}", name):
+    if match := re.fullmatch(rf"reacher{GOALS}(?P<strict>-strict)?", name):
         with packages("reacher"):
             from wmaudit.benchmarks.reacher import Reacher
 
-        return {name: partial(Reacher, **numbers(match))}
+        return {name: partial(Reacher, strict=bool(match["strict"]), **numbers(match))}
     levels = GRID9 if name == "grid9" else [lv for lv in GRID9 if name == f"grid9-{lv}"]
     if levels:
         with packages("grid9"):
@@ -63,7 +66,7 @@ def find(name: str) -> dict[str, Callable[[int], Benchmark]]:
 
 def numbers(match: re.Match[str]) -> dict[str, int]:
     """The numbers that a name gives, by what they mean."""
-    return {key: int(value) for key, value in match.groupdict().items() if value}
+    return {key: int(value) for key, value in match.groupdict().items() if value and value.isdigit()}
 
 
 @contextmanager

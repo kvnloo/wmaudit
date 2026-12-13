@@ -12,10 +12,18 @@ mujoco = pytest.importorskip("mujoco")
 
 from make_reacher import FIVE_EPISODES  # noqa: E402
 
-from wmaudit import Random, Straight, audit, rollout, stats  # noqa: E402
+from wmaudit import Random, Rest, Straight, audit, rollout, stats  # noqa: E402
 from wmaudit.benchmarks import find, reacher  # noqa: E402
 from wmaudit.benchmarks.lewm import draw  # noqa: E402
-from wmaudit.benchmarks.reacher import FRAMES, SUBSTEPS, Reacher, model, reached  # noqa: E402
+from wmaudit.benchmarks.reacher import (  # noqa: E402
+    FRAMES,
+    STRICT_TOLERANCE,
+    SUBSTEPS,
+    Reacher,
+    fingertips,
+    model,
+    reached,
+)
 
 # The 100 tasks that CLEAR-LeWM (https://github.com/DavidSunok/CLEAR-LeWM) draws with LeWM's code and seed 42, as rows
 # of LeWM's file (episode * 201 + frame), from its manifests/reacher/official-seed42-n100.json.
@@ -28,6 +36,51 @@ PUBLISHED_ROWS = """
 1599272 1617553 1653675 1663478 1672818 1673649 1687813 1691770 1725087 1725675 1784577 1795095 1805128 1820087 1854237
 1862710 1889969 1944631 1951025 1960883
 """
+
+# CLEAR-LeWM's three lists of 100 tasks for its strict protocol, as rows of LeWM's file, from its
+# manifests/v0.9/reacher/strict-seed{0,1,42}-n100.json. And the tasks of each list that LeWM's released model failed,
+# from its results/v1.0.0/runs/official-reacher-strict-{0,1,42}.json.
+STRICT_ROWS = {
+    0: """
+5573 10725 16503 32928 44060 56557 67075 81565 97588 146230 149889 160561 168807 178126 248379 270589 348951 350682
+456428 510867 514412 530183 537022 553050 598602 612915 621838 645820 659015 678462 717594 752345 758093 759466
+767562 778955 786267 786357 805759 844550 847829 922031 961151 973945 1003525 1012578 1017394 1050914 1052793
+1065811 1081307 1083598 1105944 1116164 1146709 1159594 1192821 1208838 1230748 1252033 1260423 1267821 1293683
+1294201 1302118 1338094 1340781 1349602 1372102 1378464 1409628 1434861 1441220 1444039 1445495 1453941 1456415
+1526418 1527340 1528334 1610776 1620021 1626944 1673584 1682380 1689878 1692935 1694174 1710546 1723482 1752799
+1783639 1787993 1818538 1864373 1873192 1901908 1934496 1962796 1995171
+""",
+    1: """
+39630 54919 69357 79279 108754 123871 125040 170901 184170 232011 233876 247341 248316 267558 287126 297214 321495
+406377 431280 496318 512319 522133 524146 544260 553995 560549 586485 586540 605132 621161 645668 657769 692012
+727032 738434 765562 805108 815532 843120 843554 850578 856474 903158 905459 912554 917285 921283 941842 969848
+996004 1003279 1018732 1023134 1026241 1033384 1059953 1073441 1082818 1095539 1167858 1190221 1228342 1248901
+1283209 1286718 1353168 1440707 1449941 1452763 1497958 1499560 1502797 1503147 1512987 1545131 1548720 1556036
+1573263 1614767 1630925 1638712 1647418 1649380 1671176 1686415 1711070 1726109 1731096 1748836 1805258 1838719
+1850769 1889221 1892065 1923231 1941799 1950351 1960990 1970729 2009725
+""",
+    42: """
+87640 127445 135808 153014 171130 177574 184025 187546 195279 255393 260463 280893 308783 322439 330212 364146
+379832 389418 401209 453614 455203 481224 552810 579368 627005 652781 662189 708666 727957 734085 739618 742171
+778290 802897 822977 862214 873666 874021 877132 885117 891088 897944 899196 927932 933732 940979 953853 996000
+997611 1023006 1048620 1088549 1093945 1107390 1132382 1262043 1263901 1279729 1284667 1302889 1343644 1355574
+1367491 1371597 1376303 1388838 1400133 1405543 1429760 1465911 1488033 1491265 1514788 1516621 1519866 1540294
+1541524 1556624 1559254 1566711 1594587 1616319 1641906 1653126 1670963 1671160 1674256 1690635 1709533 1714213
+1773038 1785763 1804209 1814153 1847011 1848623 1886450 1937718 1940555 1943756
+""",
+}
+LEWM_FAILED = {
+    0: [6, 23, 36, 39, 42, 47, 49, 62, 70, 81, 83, 95, 96, 97],
+    1: [2, 7, 11, 30, 35, 46, 58, 63, 65, 68, 75, 90, 99],
+    42: [11, 18, 22, 28, 40, 47, 67, 72, 85, 88, 95, 99],
+}
+
+
+class FullTorque(Rest):
+    """Full torque toward the goal angles, which is what heading straight for the goal means without the strict test."""
+
+    def act(self, bench, active, steps_left):
+        return np.sign(bench.target - bench.angles)
 
 
 @pytest.fixture
@@ -106,6 +159,42 @@ def test_success_counts_after_either_physics_step(five):
     assert not reached(world.qpos, bench.target[0])  # After both physics steps, the arm is past the goal.
 
 
+def test_fingertips_are_where_mujoco_puts_the_finger():
+    world = mujoco.MjData(model())
+    for angles in np.random.default_rng(0).uniform(-3, 3, (20, 2)):
+        world.qpos = angles
+        mujoco.mj_forward(model(), world)
+        np.testing.assert_allclose(fingertips(angles), world.geom("finger").xpos[:2], rtol=0, atol=1e-12)
+
+
+def test_strict_success_takes_two_actions_in_a_row_at_the_goal(five):
+    """An arm that rests at its goal has reached it after the second action. One that swings through it between the two
+    physics steps of an action has not."""
+    bench = Reacher(0, tasks=1, strict=True)
+    bench.start = bench.target = np.array([[1.0, 0.0]])  # A straight arm: the fingertip is 24 cm from the shoulder.
+    bench.start_speed = np.zeros((1, 2))
+    bench.reset()
+    for solved in (False, True):
+        bench.step(np.zeros((1, 2)), np.ones(1, bool))
+        assert bench.success()[0] == solved
+
+    bench.start, bench.start_speed = bench.target - [[0.06, 0]], np.array([[4.0, 0]])  # 0.08 radians per physics step.
+    bench.reset()
+    bench.step(np.zeros((1, 2)), np.ones(1, bool))
+    world = mujoco.MjData(model())
+    world.qpos, world.qvel = bench.start[0], bench.start_speed[0]
+    mujoco.mj_step(model(), world, nstep=SUBSTEPS)
+    np.testing.assert_allclose(bench.angles[0], world.qpos, rtol=0, atol=1e-12)  # Both ran, the first reached it.
+    assert not bench.success()[0] and bench.held[0] == 0  # The fingertip ended about 2 cm past the goal's.
+
+
+def test_strict_audit(five):
+    """Heading for the goal and braking solves every task. There is no best policy."""
+    result = audit(partial(Reacher, tasks=5, strict=True), seeds=[0])
+    assert result.name == "reacher-strict" and result.tasks == 5
+    assert result.solved["straight to the goal"] == 5 and "best possible" not in result.solved
+
+
 def test_audit(five):
     result = audit(partial(Reacher, tasks=10), seeds=[0])
     assert result.name == "reacher" and result.cut_from_training == result.recorded == 10
@@ -129,6 +218,13 @@ def test_other_goals_and_budgets(five):
     np.testing.assert_array_equal(bench.target, five["qpos"][bench.source, bench.frame + 50])
     with pytest.raises(ValueError, match="longest episode has 201 frames"):
         Reacher(offset=201)
+    ((name, make),) = find("reacher-50-100-strict").items()
+    assert make.keywords == {"strict": True, "offset": 50, "budget": 100}
+    assert Reacher(0, tasks=5, offset=50, budget=100, strict=True).name == name
+    with pytest.raises(ValueError, match="only 5 episodes"):
+        make(0)  # Like CLEAR-LeWM, 100 tasks, each from another episode.
+    with pytest.raises(ValueError, match="longest episode has 201 frames"):
+        Reacher(offset=201, strict=True)
 
 
 def test_download(forget, monkeypatch, tmp_path, capsys):
@@ -202,3 +298,41 @@ def test_lewm_does_worse_than_the_straight_line(everything):
     """Full torque toward the goal solves all of CLEAR-LeWM's 100 tasks. The released LeWM solved 87 of them."""
     assert rollout(Reacher(42, tasks=100), Straight()).all()
     assert stats.fisher(87, 100, 100, 100) < 0.001
+
+
+@pytest.mark.slow
+def test_how_many_strict_tasks_start_solved(everything):
+    """CLEAR-LeWM's strict protocol leaves out 2.2419318181818184% of the 1,760,000 possible tasks: those whose
+    fingertip starts within 1 cm of the goal's."""
+    tips = fingertips(reacher.episodes()[1])
+    solved = np.linalg.norm(tips[:, 25:] - tips[:, :-25], axis=-1) <= STRICT_TOLERANCE
+    assert (solved.sum(), solved.size) == (39_458, 1_760_000)
+
+
+@pytest.mark.slow
+def test_strict_tasks_are_the_ones_that_clear_lewm_draws(everything):
+    for seed, rows in STRICT_ROWS.items():
+        bench = Reacher(seed, tasks=100, strict=True)
+        np.testing.assert_array_equal(bench.source * FRAMES + bench.frame, np.array(rows.split(), int))
+
+
+@pytest.mark.slow
+def test_random_actions_under_the_strict_test(everything):
+    """CLEAR-LeWM's random actions solved 1, 10 and 13 of its three lists of strict tasks. Here they solve about 10 of
+    each."""
+    benches = [Reacher(seed, tasks=100, strict=True) for seed in STRICT_ROWS]
+    solved = sum(int(rollout(bench, Random(np.random.default_rng(i))).sum()) for bench in benches for i in range(10))
+    assert stats.fisher(solved, 3000, 24, 300) > 0.05
+
+
+@pytest.mark.slow
+def test_lewm_does_more_than_swing_through_but_less_than_braking(everything):
+    """On CLEAR-LeWM's 300 strict tasks, LeWM's released model solved 261. Full torque solves 225, and LeWM solves 65 of
+    the 75 that it fails. Heading for the goal and braking solves all 300."""
+    benches = [Reacher(seed, tasks=100, strict=True) for seed in STRICT_ROWS]
+    lewm = np.ones(300, bool)
+    lewm[[100 * i + task for i, seed in enumerate(STRICT_ROWS) for task in LEWM_FAILED[seed]]] = False
+    full_torque = np.concatenate([rollout(bench, FullTorque()) for bench in benches])
+    assert (lewm.sum(), full_torque.sum(), (lewm & ~full_torque).sum()) == (261, 225, 65)
+    assert all(rollout(bench, Straight()).all() for bench in benches)
+    assert stats.fisher(261, 300, 300, 300) < 0.001

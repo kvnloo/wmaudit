@@ -235,11 +235,17 @@ Those show the angles of the joints, but not how fast they turn, so one of the l
   as in the script that collected the data, and all actions have the mean and spread of uniform random numbers.
 - **Goals farther ahead change nothing.** With goals 50 steps ahead and a budget of 100, or 75 steps ahead and a budget
   of 150, full torque still solves all 1,000 tasks, and the lookup without the task's own episode 99.9%.
+- **The stricter test takes braking, not planning.** CLEAR-LeWM's strict protocol, `reacher-strict` here, checks the
+  fingertip only at the end of each action, and two actions in a row have to end with it within 1 cm of where the goal
+  angles put it. Full torque then overshoots: it solves 225 of CLEAR-LeWM's 300 tasks, and LeWM, which solved 261 of
+  them, solves 65 of the 75 that full torque misses. But heading for the goal and braking near it solves all 300, and
+  all of 1,000 new tasks. The lookup solves 99.9% of those, and 99.7% without the task's own episode. Seeing only the
+  angles, it solves 94.5%. Random actions solve 16%.
 
 This does not show that the models cannot plan, or that they memorise. But full torque and copying each solve all 1,000
-tasks here, so a score on LeWM's Reacher cannot show that a model plans.
-[CLEAR-LeWM](https://github.com/DavidSunok/CLEAR-LeWM) proposes stricter tests, in which the fingertip has to stay at
-the goal. The full report is in [reports/reacher.md](reports/reacher.md).
+tasks here. Under the stricter test, heading for the goal and braking still solves all of them, and copying 99.9%. So a
+score on LeWM's Reacher, strict or not, cannot show that a model plans. The full reports are in
+[reports/reacher.md](reports/reacher.md) and [reports/reacher-strict.md](reports/reacher-strict.md).
 
 ## Grid9
 
@@ -342,7 +348,8 @@ wmaudit reacher --runs 2
 
 The first time, that reads 64 MB of LeWM's training data from [a copy on Hugging
 Face](https://huggingface.co/datasets/fracapuano/lewm-reacher) and keeps 48 MB of them in `~/.cache/wmaudit`. Then it
-takes about a minute and a half. Names such as `reacher-50-100` work as well.
+takes about a minute and a half. Names such as `reacher-50-100` work as well, and `reacher-strict` runs CLEAR-LeWM's
+strict protocol.
 
 Grid9 needs CleanJepa:
 
@@ -354,8 +361,8 @@ pip install "wmaudit[grid9] @ git+https://github.com/plouis01/wmaudit"
 wmaudit grid9-l0
 ```
 
-These commands wrote the five full reports. They read the `scores` folder, so run them in a clone of this repository.
-On an Apple M2, they take about 60, 80, 150, 120 and 10 minutes:
+These commands wrote the six full reports. They read the `scores` folder, so run them in a clone of this repository.
+On an Apple M2, they take about 60, 80, 150, 120, 16 and 10 minutes:
 
 ```bash
 wmaudit tworoom tworoom-50-100 tworoom-75-150 --sizes 10 30 100 300 1000 --scores scores/tworoom-lewm-paper.json --out reports/tworoom
@@ -371,6 +378,10 @@ wmaudit pusht pusht-50-100 pusht-75-150 --sizes 101 303 1010 3030 10100 --scores
 
 ```bash
 wmaudit reacher reacher-50-100 reacher-75-150 --sizes 10 30 100 300 1000 --scores scores/reacher-lewm-paper.json --out reports/reacher
+```
+
+```bash
+wmaudit reacher-strict --runs 10 --sizes 10 30 100 300 1000 --scores scores/reacher-strict-clear-lewm.json --out reports/reacher-strict
 ```
 
 ```bash

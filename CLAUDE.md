@@ -45,7 +45,7 @@ training data contains the answers, and how large a difference between two model
 - Numbers in README.md come from `reports/*.json`, with six exceptions. Those on wm-eval's tasks come from
   `tests/test_tworoom.py`, those on the kinds of Cube tasks, on Cube's episodes and on the tasks of other papers from
   `tests/test_cube.py`, those on the kinds of Push-T tasks, its demonstrations and LeWM's 50 tasks from
-  `tests/test_pusht.py`, those on CLEAR-LeWM's 100 Reacher tasks and on Reacher's training data from
+  `tests/test_pusht.py`, those on CLEAR-LeWM's Reacher tasks and on Reacher's training data from
   `tests/test_reacher.py`, and those on distant Grid9 goals from https://github.com/HappyFox001/CleanJepa/issues/154.
   Those on goals 24 steps ahead are from larger samples, because 1,000 tasks can be 3 points off:
   `TwoRoom(0, 100_000, 24)`, and `Cube(seed, 50, 24)`, `PushT(seed, 50, 24)` and `Reacher(seed, 50, 24)` for seeds 0
@@ -92,6 +92,10 @@ training data contains the answers, and how large a difference between two model
   first version of LeWM's paper came out on 13 March.
 - `benchmarks/dmcontrol_reacher/*.xml` are unmodified copies from dm_control. Do not edit or format them.
 - `tests/reacher.npz` is made by `tests/make_reacher.py` from the cached training data.
+- `reacher-strict` is CLEAR-LeWM's strict protocol: each action runs both physics steps, and the fingertip has to
+  end two actions in a row within 1 cm of the goal's. Its goal view is the fingertip in a frame and in the one before,
+  so that the lookup copies segments that stay at the goal for two steps. Test it against CLEAR-LeWM's
+  `results/v1.0.0/runs`, not its `results/reference/reacher-strict-*`, which use an older definition.
 - Run reports and slow tests one at a time. Their matrix products use every core, so jobs that run side by side slow
   each other down.
 
@@ -107,11 +111,13 @@ training data contains the answers, and how large a difference between two model
 - @src/wmaudit/benchmarks/pusht.py - adapter for LeWM's Push-T, rebuilt on pymunk. Its tasks are cut from training
   episodes, which are replays of 185 demonstrations
 - @src/wmaudit/benchmarks/reacher.py - adapter for LeWM's Reacher, the arm of the DeepMind Control Suite in MuJoCo. Its
-  tasks are cut from training episodes of random actions, and their goals are joint angles
+  tasks are cut from training episodes of random actions, and their goals are joint angles. `reacher-strict` follows
+  CLEAR-LeWM's strict protocol
 - @src/wmaudit/benchmarks/grid9.py - adapter for CleanJepa's Grid9, with an exact solver
 - @scores/grid9-cleanjepa-2026-12-06.json - published totals of seven models (INTACT has two planners, so eight scores)
 - @scores/tworoom-lewm-paper.json - scores read from the bars of Figure 6 in LeWM's paper
 - @scores/cube-lewm-paper.json, @scores/pusht-lewm-paper.json and @scores/reacher-lewm-paper.json - the same for Cube,
   Push-T and Reacher
+- @scores/reacher-strict-clear-lewm.json - LeWM's released model on CLEAR-LeWM's 300 strict Reacher tasks
 - tests/wm_eval/tworoom.csv - 600 new Two-Room tasks, and how LeWM, random actions and an expert did on each of them in
   the original world (published by wm-eval)
