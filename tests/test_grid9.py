@@ -10,7 +10,7 @@ from cleanjepa.worlds import Grid9World, RandomPolicy  # noqa: E402
 from cleanjepa.worlds.grid9 import to_discrete  # noqa: E402
 
 from wmaudit import Best, Lookup, Random, rollout  # noqa: E402
-from wmaudit.benchmarks import GRID9  # noqa: E402
+from wmaudit.benchmarks import GRID9, GRID9_FAR, find  # noqa: E402
 from wmaudit.benchmarks.grid9 import CELLS, Grid9, dynamics, thumbnails, training_data  # noqa: E402
 
 PUBLISHED_RANDOM = {"l0": 20, "l1": 16, "l2": 16, "l3": 8, "l4": 6, "l5": 34}
@@ -136,3 +136,25 @@ def test_rollouts_agree_with_the_exact_solution(level):
 def test_pixels_are_as_good_as_the_state_where_they_show_all_of_it(level):
     bench = Grid9(level)
     np.testing.assert_array_equal(rollout(bench, Lookup("pixels")), rollout(bench, Lookup("state")))
+
+
+@pytest.mark.parametrize("level", GRID9_FAR)
+def test_distant_goals_are_drawn_like_cleanjepas_far(level):
+    """`eval_plan.py --far`: goals 200 random moves from the start and at least 12 cells away, 16 moves on L0.
+
+    Few tasks, because CleanJepa redraws all of them until every goal is far enough: 50 take seconds.
+    """
+    bench = find(f"grid9-{level}-far")[f"grid9-{level}-far"](1000, tasks=10)
+    assert bench.name == f"grid9-{level}-far"
+    assert bench.budget == (16 if level == "l0" else 25)
+    assert bench.tasks.protocol == {"level": level, "walk": 200, "min_dist": 12}
+    assert ((bench.tasks.goal_cell - bench.tasks.start.target()).abs().sum(1) >= 12).all()
+
+
+def test_distant_goals_only_where_cleanjepa_defines_them():
+    assert list(find("grid9-far")) == ["grid9-l0-far", "grid9-l1-far", "grid9-l2-far", "grid9-l4-far"]
+    for level in ("l3", "l5"):
+        with pytest.raises(ValueError, match="distant goals"):
+            find(f"grid9-{level}-far")
+        with pytest.raises(ValueError, match="distant goals"):
+            Grid9(level, far=True)

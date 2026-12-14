@@ -13,9 +13,11 @@ from pathlib import Path
 from wmaudit.benchmark import Benchmark
 
 GRID9 = ("l0", "l1", "l2", "l3", "l4", "l5")
+GRID9_FAR = ("l0", "l1", "l2", "l4")  # Where CleanJepa defines distant goals (`eval_plan.py --far`).
 GOALS = r"(-(?P<offset>\d+)-(?P<budget>\d+))?"
 NAMES = (
-    "tworoom, cube, cube-from-10, pusht, reacher, reacher-strict, grid9, grid9-l0 to grid9-l5, locks or module:function"
+    "tworoom, cube, cube-from-10, pusht, reacher, reacher-strict, grid9, grid9-l0 to grid9-l5, grid9-far, "
+    "grid9-l0-far, locks or module:function"
 )
 
 
@@ -25,7 +27,8 @@ def find(name: str) -> dict[str, Callable[[int], Benchmark]]:
     Names are `tworoom`, `cube`, `pusht` and `reacher`, `tworoom-50-100` and the like (goals 50 steps ahead, a budget
     of 100 steps; any numbers will do), `cube-from-10` and `cube-50-100-from-10` (every task starts at frame 10 of its
     episode), `reacher-strict` and `reacher-50-100-strict` (CLEAR-LeWM's strict protocol), `grid9-l0` to `grid9-l5`,
-    `grid9` for all six, `locks`, and `module:function` for your own.
+    `grid9` for all six, `grid9-l0-far` and the like (CleanJepa's distant goals, on L0, L1, L2 and L4), `grid9-far` for
+    those four, `locks`, and `module:function` for your own.
     """
     if name == "locks":
         from wmaudit.benchmarks.locks import Locks
@@ -50,12 +53,15 @@ def find(name: str) -> dict[str, Callable[[int], Benchmark]]:
             from wmaudit.benchmarks.reacher import Reacher
 
         return {name: partial(Reacher, strict=bool(match["strict"]), **numbers(match))}
-    levels = GRID9 if name == "grid9" else [lv for lv in GRID9 if name == f"grid9-{lv}"]
-    if levels:
+    if match := re.fullmatch(r"grid9(-(?P<level>l[0-5]))?(?P<far>-far)?", name):
+        far, allowed = bool(match["far"]), GRID9_FAR if match["far"] else GRID9
+        if match["level"] not in (None, *allowed):
+            raise ValueError(f"CleanJepa defines distant goals on {', '.join(GRID9_FAR)} only, not on {match['level']}")
         with packages("grid9"):
             from wmaudit.benchmarks.grid9 import Grid9
 
-        return {f"grid9-{level}": partial(Grid9, level) for level in levels}
+        levels = [match["level"]] if match["level"] else allowed
+        return {f"grid9-{level}{match['far'] or ''}": partial(Grid9, level, far=far) for level in levels}
     if ":" in name:
         module, function = name.split(":", 1)
         if (here := str(Path.cwd())) not in sys.path:

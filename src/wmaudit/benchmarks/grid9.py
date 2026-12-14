@@ -1,8 +1,10 @@
 """Adapter for Grid9, the six 9x9 grid worlds of CleanJepa (https://github.com/HappyFox001/CleanJepa).
 
 The tasks are CleanJepa's own (`Grid9PlanningWorld`), with the settings of its published results: 50 tasks and a
-budget of 25 moves. The training data is rebuilt with CleanJepa's generator and seeds. The worlds are small enough
-to solve exactly, which gives the best possible score and the exact score of random moves.
+budget of 25 moves. Or with its distant goals (`eval_plan.py --far`, from CleanJepa 0.7.0 on): each goal 200 random
+moves from its start and at least 12 cells away, and a budget of 16 moves on L0. The training data is rebuilt with
+CleanJepa's generator and seeds. The worlds are small enough to solve exactly, which gives the best possible score and
+the exact score of random moves.
 """
 
 from __future__ import annotations
@@ -14,9 +16,12 @@ import torch
 from cleanjepa.worlds import Grid9PlanningWorld
 
 from wmaudit.benchmark import Benchmark, Recording, View
+from wmaudit.benchmarks import GRID9_FAR
 from wmaudit.benchmarks.cleanjepa_grid9.grid9_env import ACTION_DELTAS, ACTION_VECS, CW_ACTION, GRID_SIZE, Grid9Env
 
 BUDGET = 25
+FAR = {"walk": 200, "min_dist": 12}  # The distant goals of CleanJepa's `eval_plan.py --far`.
+FAR_BUDGET = {"l0": 16}  # Under `--far`. The other levels keep BUDGET.
 EPISODES, FRAMES = 1000, 60
 DATA_SEEDS = {"l0": 0, "l1": 100, "l2": 200, "l3": 300, "l4": 400, "l5": 500}  # From the dataset cards.
 CELLS = GRID_SIZE**2
@@ -29,11 +34,20 @@ class Grid9(Benchmark):
         state: The cells that a frame shows: the agent's, and in L3 the block's. The wind of L5 is hidden. The goal is
             the cell that decides success: the block's in L3, the agent's elsewhere.
         pixels: The frame, averaged over each 8x8-pixel cell. The goal is the goal frame, as for the models.
+
+    Args:
+        level: "l0" to "l5".
+        seed: Draws the tasks.
+        tasks: Number of tasks.
+        far: Draw distant goals, like CleanJepa's `eval_plan.py --far`, which defines them on L0, L1, L2 and L4.
     """
 
-    def __init__(self, level: str, seed: int = 0, tasks: int = 50):
-        self.name, self.budget, self.level = f"grid9-{level}", BUDGET, level
-        self.tasks = Grid9PlanningWorld(level, tasks, seed=seed)
+    def __init__(self, level: str, seed: int = 0, tasks: int = 50, far: bool = False):
+        if far and level not in GRID9_FAR:
+            raise ValueError(f"CleanJepa defines distant goals on {', '.join(GRID9_FAR)} only, not on {level}")
+        self.name, self.level = f"grid9-{level}-far" if far else f"grid9-{level}", level
+        self.budget = FAR_BUDGET.get(level, BUDGET) if far else BUDGET
+        self.tasks = Grid9PlanningWorld(level, tasks, seed=seed, **(FAR if far else {}))
         self.recording = training_data(level)
         self.source = np.full(tasks, -1)  # CleanJepa draws fresh tasks.
 

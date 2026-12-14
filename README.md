@@ -81,7 +81,7 @@ Walking straight solves every task whose goal is in the same room.
 
 This does not show that the models memorise, or that they cannot plan. LeWM's paper calls Two-Room its simplest world
 and reports three others. But a score on Two-Room cannot tell planning from walking straight, or from memory. The full
-report is in [reports/tworoom.md](reports/tworoom.md).
+report is in [reports/tworoom.md](https://github.com/plouis01/wmaudit/blob/main/reports/tworoom.md).
 
 ## Cube
 
@@ -138,7 +138,7 @@ The tasks are of three kinds. This is how many of the 1,000 belong to each, and 
 
 This does not show that the models memorise, or that they cannot grasp. But most of the tasks in LeWM's evaluation take
 no grasp, and copying solves them all, so the score does not show the opposite either. The full report is in
-[reports/cube.md](reports/cube.md).
+[reports/cube.md](https://github.com/plouis01/wmaudit/blob/main/reports/cube.md).
 
 ## Push-T
 
@@ -188,7 +188,7 @@ actions, 2%.
 This does not show that the models memorise. But every task is a piece of a demonstration that they trained on 101
 times, so a score on Push-T cannot tell planning from remembering the demonstration.
 [PushT-Pro](https://haddyalchaer.com/pusht-pro) proposes harder tasks for that. The full report is in
-[reports/pusht.md](reports/pusht.md).
+[reports/pusht.md](https://github.com/plouis01/wmaudit/blob/main/reports/pusht.md).
 
 Since version 0.8.0, CleanJepa can score models on demonstrations that they never trained on. Its `train_wm.py` [holds
 out whole demonstrations](https://github.com/HappyFox001/CleanJepa/pull/167) with `--val-group-key state` (a tenth of
@@ -247,7 +247,8 @@ same way on all 400 of their tasks.
 This does not show that the models cannot plan, or that they memorise. But full torque and copying each solve all 1,000
 tasks here. Under the stricter test, heading for the goal and braking still solves all of them, and copying 99.9%. So a
 score on LeWM's Reacher, strict or not, cannot show that a model plans. The full reports are in
-[reports/reacher.md](reports/reacher.md) and [reports/reacher-strict.md](reports/reacher-strict.md).
+[reports/reacher.md](https://github.com/plouis01/wmaudit/blob/main/reports/reacher.md) and
+[reports/reacher-strict.md](https://github.com/plouis01/wmaudit/blob/main/reports/reacher-strict.md).
 
 ## Grid9
 
@@ -274,12 +275,14 @@ those tasks is 13%.
   except L3 (61%).
 - **Less data would not fix that.** With 10 episodes instead of 1,000, the true-state lookup still solves 65% to 88% on
   every level except L3, where it falls from 88% to 16%.
-- **More distant goals would, on four levels.** With goals at least 12 cells away, the image lookup falls to 19% on L0
-  (with a budget of 16 moves instead of 25), 9% on L1, 0.1% on L2 and 16% on L4, while a perfect planner still solves at
-  least 97%. L5 stays easy to copy (99%). On L3, the goal images would have to change as well: they show the agent far
-  from the block, which leads planners astray. These numbers are not from the report but from [this proposal to
-  CleanJepa](https://github.com/HappyFox001/CleanJepa/issues/154), which says how to reproduce them. Since version
-  0.7.0, CleanJepa's `eval_plan.py` sets up the tasks of those four levels with `--far`.
+- **Distant goals do, on four levels.** Since version 0.7.0, CleanJepa's `eval_plan.py --far` puts every goal 200
+  random moves from its start and at least 12 cells away, with a budget of 16 moves instead of 25 on L0. On those tasks,
+  `grid9-far` here, the image lookup falls to 18.5% on L0, 10.1% on L1, 0% on L2 and 19.0% on L4, while a perfect
+  planner still solves at least 97.5%. On L1 and L2, the other goals are more than 25 moves away. A lookup that sees the
+  true cells still solves 99.7% on L0, because nothing is in the way there: moving toward the goal at every step is
+  enough. CleanJepa leaves out L3, where a random walk rarely moves the block 12 cells, and L5, where the lookup still
+  solves almost every task. The full report is in
+  [reports/grid9-far.md](https://github.com/plouis01/wmaudit/blob/main/reports/grid9-far.md).
 - **L2 is the exception.** Its flicker and drifting square defeat the image lookup. DINO-WM clearly beats it, and is the
   only model there that is clearly better than random moves.
 - **50 tasks are few.** Two models must differ by about 28 points to be told apart reliably. Seeing a 10-point
@@ -288,7 +291,7 @@ those tasks is 13%.
 This does not show that the models memorise, or that Grid9 is a bad benchmark. Grid9 is a small diagnostic, it draws
 fresh tasks, its notes say how noisy 50 tasks are, and each model was trained once per level, for 10 epochs. It does
 show that a score on Grid9 cannot yet tell planning from memory. The full report is in
-[reports/grid9.md](reports/grid9.md).
+[reports/grid9.md](https://github.com/plouis01/wmaudit/blob/main/reports/grid9.md).
 
 The image lookup is now part of CleanJepa's own evaluation as well. Since version 0.5.1, its `eval_plan.py` [reports
 it](https://github.com/HappyFox001/CleanJepa/pull/118) next to random moves if you pass the training file with `--data`.
@@ -298,7 +301,7 @@ it](https://github.com/HappyFox001/CleanJepa/pull/118) next to random moves if y
 You need Python 3.10 or later:
 
 ```bash
-pip install git+https://github.com/plouis01/wmaudit
+pip install wmaudit
 ```
 
 ```bash
@@ -312,7 +315,7 @@ budgets, put both in the name: `tworoom-50-100` has goals 50 steps ahead and a b
 Cube needs MuJoCo as well, and 4 GB of memory:
 
 ```bash
-pip install "wmaudit[cube] @ git+https://github.com/plouis01/wmaudit"
+pip install "wmaudit[cube]"
 ```
 
 ```bash
@@ -327,7 +330,7 @@ episode.
 Push-T needs pymunk, and 4 GB of memory as well:
 
 ```bash
-pip install "wmaudit[pusht] @ git+https://github.com/plouis01/wmaudit"
+pip install "wmaudit[pusht]"
 ```
 
 ```bash
@@ -341,7 +344,7 @@ takes about 2 minutes. Names such as `pusht-50-100` work as well.
 Reacher needs MuJoCo, like Cube, and 4 GB of memory as well:
 
 ```bash
-pip install "wmaudit[reacher] @ git+https://github.com/plouis01/wmaudit"
+pip install "wmaudit[reacher]"
 ```
 
 ```bash
@@ -356,15 +359,18 @@ strict protocol.
 Grid9 needs CleanJepa:
 
 ```bash
-pip install "wmaudit[grid9] @ git+https://github.com/plouis01/wmaudit"
+pip install "wmaudit[grid9]"
 ```
 
 ```bash
 wmaudit grid9-l0
 ```
 
-These commands wrote the six full reports. They read the `scores` folder, so run them in a clone of this repository.
-On an Apple M2, they take about 60, 80, 150, 120, 16 and 10 minutes:
+`grid9-l0-far`, `grid9-l1-far`, `grid9-l2-far` and `grid9-l4-far` have the distant goals of CleanJepa's `--far`, and
+`grid9-far` runs all four.
+
+These commands wrote the seven full reports. Most of them read the `scores` folder, so run them in a clone of this
+repository. On an Apple M2, they take about 60, 80, 150, 120, 16, 10 and 10 minutes:
 
 ```bash
 wmaudit tworoom tworoom-50-100 tworoom-75-150 --sizes 10 30 100 300 1000 --scores scores/tworoom-lewm-paper.json --out reports/tworoom
@@ -388,6 +394,10 @@ wmaudit reacher-strict --runs 10 --sizes 10 30 100 300 1000 --scores scores/reac
 
 ```bash
 wmaudit grid9 --sizes 10 20 50 100 200 500 --scores scores/grid9-cleanjepa-2026-12-06.json --out reports/grid9
+```
+
+```bash
+wmaudit grid9-far --out reports/grid9-far
 ```
 
 The Cube report was made with MuJoCo 3.5.0, because its physics match the published data. To get the same numbers,
@@ -468,8 +478,9 @@ wmaudit mine:Point
 The audit even finds a flaw in this example: about 1% of its tasks start at their goal. Three optional methods add to
 the report: `rest_actions` for a do-nothing score, `straight_actions` for walking straight at the goal and
 `best_actions` for the ceiling. If some training episodes are replays of others, pass `copies` to `Recording`: hiding
-the episode that a task was cut from then hides its replays too. See [benchmark.py](src/wmaudit/benchmark.py) for the
-interface and [tworoom.py](src/wmaudit/benchmarks/tworoom.py) for a real adapter.
+the episode that a task was cut from then hides its replays too. See
+[benchmark.py](https://github.com/plouis01/wmaudit/blob/main/src/wmaudit/benchmark.py) for the interface and
+[tworoom.py](https://github.com/plouis01/wmaudit/blob/main/src/wmaudit/benchmarks/tworoom.py) for a real adapter.
 
 ## Score your own model
 
@@ -513,7 +524,8 @@ MyModel())`.
   fast the joints turn either.
 - Intervals cover the luck of drawing tasks, not the luck of training a model. Most published scores come from one
   training run.
-- The limits that raise a flag are judgement calls. They are at the top of [audit.py](src/wmaudit/audit.py).
+- The limits that raise a flag are judgement calls. They are at the top of
+  [audit.py](https://github.com/plouis01/wmaudit/blob/main/src/wmaudit/audit.py).
 - The library behind LeWM put goals 24 steps ahead instead of 25 before its version 0.1.0, so the paper's scores
   probably belong to slightly nearer goals. That changes little: random actions then solve 27% in Two-Room, 49% in Cube,
   4% in Push-T and 12% in Reacher, and the straight line 93%, 86%, 40% and 99.9%. It matters more if every task of Cube
@@ -556,7 +568,8 @@ pytest
 
 ## Licence
 
-[MIT](LICENSE). These parts come from other projects, which are under the MIT licence as well:
+[MIT](https://github.com/plouis01/wmaudit/blob/main/LICENSE). These parts come from other projects, which are under
+the MIT licence as well:
 
 - `src/wmaudit/benchmarks/cleanjepa_grid9` and the Grid9 scores: CleanJepa
 - `src/wmaudit/benchmarks/lewm_tworoom` and `tests/tworoom_images.npz`: [LeWM's data for

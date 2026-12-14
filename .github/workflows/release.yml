@@ -1,0 +1,42 @@
+name: Release
+
+# Publishing a GitHub release named after the version in pyproject.toml, such as v0.1.0, uploads that version to PyPI.
+# PyPI trusts this workflow (trusted publishing), so no token is stored anywhere.
+on:
+  release:
+    types: [published]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.14"
+      - run: pip install build
+      - run: python -m build
+      - name: Check that the release is named after the version
+        run: test -f "dist/wmaudit-${GITHUB_REF_NAME#v}.tar.gz"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: dist
+          path: dist/
+
+  pypi:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: pypi # PyPI accepts uploads from jobs in this environment only.
+    permissions:
+      id-token: write # Proves to PyPI which workflow is uploading. Only this job has it, not the one that builds.
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: dist
+          path: dist/
+      - uses: pypa/gh-action-pypi-publish@release/v1

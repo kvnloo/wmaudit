@@ -24,7 +24,10 @@ training data contains the answers, and how large a difference between two model
 - Audit: `.venv/bin/wmaudit tworoom --runs 2` (the commands that write `reports/` are in README.md)
 - CI: `.github/workflows/ci.yml` runs lint and the default tests, on the oldest Python, numpy, MuJoCo, pymunk and
   CleanJepa allowed and the newest.
-- Deploy: none yet. Not on PyPI; people install it from GitHub, so `main` has to work.
+- Release: set the new version in `pyproject.toml` and in `CITATION.cff`, with its `date-released`, push, then publish
+  a GitHub release named after it, such as `v0.1.0`. `.github/workflows/release.yml` then builds it and uploads it to
+  PyPI, which trusts that workflow: there is no token. PyPI takes each version only once. People also install `main`
+  from GitHub, so it has to work.
 
 ## Architecture
 
@@ -42,11 +45,11 @@ training data contains the answers, and how large a difference between two model
 - Every check needs a test where the right answer is known in advance: plant the flaw in `benchmarks/locks.py`.
 - An adapter needs tests against the original benchmark's own code or recordings, and against numbers that others
   published (see `tests/test_grid9.py` and `tests/test_tworoom.py`).
-- Numbers in README.md come from `reports/*.json`, with six exceptions. Those on wm-eval's tasks come from
+- Numbers in README.md come from `reports/*.json`, with five exceptions. Those on wm-eval's tasks come from
   `tests/test_tworoom.py`, those on the kinds of Cube tasks, on Cube's episodes and on the tasks of other papers from
   `tests/test_cube.py`, those on the kinds of Push-T tasks, its demonstrations and LeWM's 50 tasks from
-  `tests/test_pusht.py`, those on CLEAR-LeWM's Reacher tasks and on Reacher's training data from
-  `tests/test_reacher.py`, and those on distant Grid9 goals from https://github.com/HappyFox001/CleanJepa/issues/154.
+  `tests/test_pusht.py`, and those on CLEAR-LeWM's Reacher tasks and on Reacher's training data from
+  `tests/test_reacher.py`.
   Those on goals 24 steps ahead are from larger samples, because 1,000 tasks can be 3 points off:
   `TwoRoom(0, 100_000, 24)`, and `Cube(seed, 50, 24)`, `PushT(seed, 50, 24)` and `Reacher(seed, 50, 24)` for seeds 0
   to 99, with random actions drawn from `default_rng([seed, 1])` in Reacher. Regenerate the reports and run the slow
@@ -64,6 +67,9 @@ training data contains the answers, and how large a difference between two model
 - `Lookup.search` skips episodes that cannot win. Its choices must stay those of the brute-force test, ties included.
 - `benchmarks/cleanjepa_grid9/grid9_env.py` is an unmodified copy. Do not edit or format it.
 - `Grid9PlanningWorld` draws its tasks from `seed` and its dynamics from `seed + 1`, so keep audit seeds far apart.
+- Distant Grid9 goals (`Grid9(far=True)`, CleanJepa's `--far`) are slow to draw. CleanJepa redraws every task until all
+  goals are 12 cells away, and on an empty board only 4% of draws are: 50 tasks take 2 to 7 seconds, 200 up to 30.
+  Keep their tests to a few tasks.
 - `lewm_tworoom/recording.npz` (3.4 MB) stands for LeWM's 12.8 GB file: `move` gives back its positions bit for bit.
   Keep the rules in float32 and in the same order of operations, or the hashes in `tests/test_tworoom.py` fail.
 - Two-Room, Cube and Push-T count success only after a step (`start_counts = False`), like stable-worldmodel.
@@ -116,7 +122,8 @@ training data contains the answers, and how large a difference between two model
 - @src/wmaudit/benchmarks/reacher.py - adapter for LeWM's Reacher, the arm of the DeepMind Control Suite in MuJoCo. Its
   tasks are cut from training episodes of random actions, and their goals are joint angles. `reacher-strict` follows
   CLEAR-LeWM's strict protocol
-- @src/wmaudit/benchmarks/grid9.py - adapter for CleanJepa's Grid9, with an exact solver
+- @src/wmaudit/benchmarks/grid9.py - adapter for CleanJepa's Grid9, with an exact solver. `grid9-l0-far` and the like
+  have the distant goals of CleanJepa's `eval_plan.py --far`, on L0, L1, L2 and L4
 - @scores/grid9-cleanjepa-2026-12-06.json - published totals of seven models (INTACT has two planners, so eight scores)
 - @scores/tworoom-lewm-paper.json - scores read from the bars of Figure 6 in LeWM's paper
 - @scores/cube-lewm-paper.json, @scores/pusht-lewm-paper.json and @scores/reacher-lewm-paper.json - the same for Cube,

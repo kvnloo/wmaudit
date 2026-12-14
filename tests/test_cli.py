@@ -80,7 +80,14 @@ def test_mistakes_in_the_scores_show_before_the_audit(content, tmp_path, capsys)
     assert "error:" in capsys.readouterr().err
 
 
-MISTAKES = [["nothing"], ["tworoom-from-10"], ["no.such.module:make"], [f"{__name__}:absent"], ["locks", "--runs", "0"]]
+MISTAKES = [
+    ["nothing"],
+    ["tworoom-from-10"],
+    ["grid9-l3-far"],
+    ["no.such.module:make"],
+    [f"{__name__}:absent"],
+    ["locks", "--runs", "0"],
+]
 
 
 @pytest.mark.parametrize("arguments", MISTAKES)
