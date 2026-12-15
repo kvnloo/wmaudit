@@ -42,6 +42,8 @@ class Grid9(Benchmark):
         far: Draw distant goals, like CleanJepa's `eval_plan.py --far`, which defines them on L0, L1, L2 and L4.
     """
 
+    discrete = True
+
     def __init__(self, level: str, seed: int = 0, tasks: int = 50, far: bool = False):
         if far and level not in GRID9_FAR:
             raise ValueError(f"CleanJepa defines distant goals on {', '.join(GRID9_FAR)} only, not on {level}")

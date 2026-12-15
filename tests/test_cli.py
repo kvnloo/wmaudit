@@ -58,8 +58,9 @@ def test_models_are_compared_with_policies_that_saw_as_much(tmp_path, capsys):
     main([f"{__name__}:leaked", "--runs", "1", "--scores", str(scores)])
     report = capsys.readouterr().out
     assert "| Lookup (state, own episode hidden) | 0.0% |" in report
+    assert "| Lookup with planning (state, own episode hidden) | 0.0% |" in report
     header = "| Model | Solved | Against random actions, 0.0% | Against straight to the goal, 50.0% | "
-    assert header + "Against lookup (state), 50.0% |\n" in report
+    assert header + "Against lookup (state), 50.0% | Against lookup with planning (state), 50.0% |\n" in report
 
 
 def test_scores_task_by_task(tmp_path, capsys):

@@ -13,6 +13,7 @@ from wmaudit.policies import (
     Best,
     Distance,
     Lookup,
+    PlanningLookup,
     Policy,
     Random,
     Rest,
@@ -30,6 +31,8 @@ MAX_LOOKUP = 0.5  # The same for a lookup.
 MAX_RECORDED = 0.1  # Share of tasks whose solution may be in the training data.
 MIN_CEILING = 0.99  # Share of tasks that the best policy should solve.
 MAX_GAP = 0.1  # True difference between two models that the benchmark may fail to notice.
+
+PLANNING = "lookup with planning"  # The name of `PlanningLookup` in reports.
 
 
 def rollout(bench: Benchmark, policy: Policy) -> np.ndarray:
@@ -72,13 +75,20 @@ def reference_policies(bench: Benchmark, seed: int) -> dict[str, Policy]:
     if bench.straight_actions() is not None:
         policies["straight to the goal"] = Straight()
     hidden = "own episode hidden" if bench.recording.copies is None else "own episode and copies hidden"
-    for view in bench.recording.views:
-        policies[f"lookup ({view})"] = Lookup(view, seed=seed)
-        if exposed(bench).any():  # Otherwise hiding them changes nothing.
-            policies[f"lookup ({view}, {hidden})"] = Lookup(view, skip_source=True, seed=seed)
+    for kind, lookup in lookup_kinds(bench).items():
+        for view in bench.recording.views:
+            policies[f"{kind} ({view})"] = lookup(view, seed=seed)
+            if exposed(bench).any():  # Otherwise hiding them changes nothing.
+                policies[f"{kind} ({view}, {hidden})"] = lookup(view, skip_source=True, seed=seed)
     if bench.best_actions(bench.budget) is not None:
         policies["best possible"] = Best()
     return policies
+
+
+def lookup_kinds(bench: Benchmark) -> dict[str, type[Lookup | PlanningLookup]]:
+    """The policies that only remember the training data, by the name used in reports. Planning on it takes frames that
+    repeat."""
+    return {"lookup": Lookup, PLANNING: PlanningLookup} if bench.discrete else {"lookup": Lookup}
 
 
 @dataclass(frozen=True)
@@ -140,9 +150,17 @@ class Audit:
         def share(count: int) -> str:
             return f"{100 * count / self.total:.1f}%"
 
+        def rates(policies: list[str], prefix: str) -> str:
+            return ", ".join(f"{100 * self.rate(p):.1f}% {p.removeprefix(prefix)}" for p in policies)
+
         gap = stats.detectable_gap(self.tasks)
-        lookups = {p: self.rate(p) for p in self.solved if p.startswith("lookup") and "hidden" not in p}
-        memory = ", ".join(f"{100 * rate:.1f}% {name.removeprefix('lookup ')}" for name, rate in lookups.items())
+        lookups = [p for p in self.solved if p.startswith("lookup") and "hidden" not in p]
+        planning = [p for p in lookups if p.startswith(PLANNING)]
+        memory = f"Copying recorded actions solves {rates([p for p in lookups if p not in planning], 'lookup ')}. "
+        if planning:
+            memory += f"Planning on the recorded moves solves {rates(planning, PLANNING + ' ')}. Memory and planning"
+        else:
+            memory += "Memory alone"
         own = "their own episode and its copies" if self.copies else "their own episode"
         others = f" Without {own}, {share(self.recorded_elsewhere)} still have a recorded solution."
         low = stats.wilson(round(self.floor * self.total), self.total)[0]
@@ -171,8 +189,8 @@ class Audit:
         checks += [
             Check(
                 "Lookup",
-                self.covered(max(lookups.values())) > MAX_LOOKUP,
-                f"Copying recorded actions solves {memory}. Memory alone can explain a score up to that.",
+                self.covered(max(map(self.rate, lookups))) > MAX_LOOKUP,
+                f"{memory} can explain a score up to that.",
             ),
             Check(
                 "Recorded solutions",
@@ -252,9 +270,10 @@ def audit(
         for size in (size for size in sizes if size < training.sum()):
             bench.recording = everything.first(size)
             solved = result.by_size.setdefault(size, {})
-            for view in everything.views:
-                name = f"lookup ({view})"
-                solved[name] = solved.get(name, 0) + int(rollout(bench, Lookup(view, seed=seed)).sum())
+            for kind, lookup in lookup_kinds(bench).items():
+                for view in everything.views:
+                    name = f"{kind} ({view})"
+                    solved[name] = solved.get(name, 0) + int(rollout(bench, lookup(view, seed=seed)).sum())
         bench.recording = everything
     if result is None:
         raise ValueError("audit needs at least one seed")

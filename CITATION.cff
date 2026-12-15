@@ -4,16 +4,17 @@ type: software
 title: "wmaudit: find out what a world-model benchmark really measures"
 abstract: >-
   wmaudit audits goal-reaching benchmarks for world models. On a benchmark's own tasks, it runs policies that learn
-  nothing: doing nothing, random actions, heading straight for the goal, copying actions from the training data, and
-  the benchmark's exact solver. It searches the training data for recorded solutions, says how large a difference
-  between two models the number of tasks can tell apart, and tests published scores against all of these. It comes
-  with adapters for LeWM's Two-Room, Cube, Push-T and Reacher, and for CleanJepa's Grid9.
+  nothing: doing nothing, random actions, heading straight for the goal, copying actions from the training data,
+  planning on the moves recorded there, and the benchmark's exact solver. It searches the training data for recorded
+  solutions, says how large a difference between two models the number of tasks can tell apart, and tests published
+  scores against all of these. It comes with adapters for LeWM's Two-Room, Cube, Push-T and Reacher, and for
+  CleanJepa's Grid9.
 authors:
   - name: wmaudit contributors
 repository-code: https://github.com/plouis01/wmaudit
 url: https://github.com/plouis01/wmaudit
 license: MIT
-version: 0.2.0
+version: 0.3.0
 date-released: "2026-12-15"
 keywords:
   - world models

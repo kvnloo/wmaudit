@@ -14,14 +14,14 @@ from the training data solves all of them.
 | Are tasks solved before they begin? | Tests every start |
 | What does chance score? | Does nothing, then acts at random |
 | Do the tasks take planning? | Heads straight for the goal as if nothing were in the way, if the benchmark says how |
-| What does memory score? | Copies actions from the training data: [the lookup](#the-lookup) |
+| What does memory score? | Copies actions from the training data: [the lookup](#the-lookup). Where frames repeat exactly, also plans on the recorded moves |
 | Are the answers in the training data? | Searches for a recorded way from start to goal within the budget |
 | What is the best possible score? | Runs the benchmark's exact solver, if it has one |
 | Which differences between models are real? | Computes what the number of tasks can tell apart |
 
 Give it published scores as well, and it tests every model against these policies.
 
-This is version 0.2. It comes with five real benchmarks: Two-Room, Cube, Push-T, Reacher and Grid9, and with the
+This is version 0.3. It comes with five real benchmarks: Two-Room, Cube, Push-T, Reacher and Grid9, and with the
 stricter protocols that [CLEAR-LeWM](#clear-lewms-protocols) proposes for the first four. You can [run it](#use-it) on
 those, or [on your own](#audit-your-own-benchmark).
 
@@ -321,14 +321,14 @@ Grid9 is a suite of six 9x9 grid worlds from [CleanJepa](https://github.com/Happ
 two planners, which makes eight scores per level. On five of the six levels, none of those scores is clearly better than
 a lookup that copies recorded moves by comparing images:
 
-| Level | Random moves | Lookup, images | Lookup, true state | Best model | Scores clearly below / above the image lookup |
-| --- | ---: | ---: | ---: | --- | ---: |
-| L0 empty | 12% | 100% | 100% | 88% (DINO-WM) | 8 / 0 |
-| L1 maze | 19% | 99.6% | 100% | 72% (INTACT, CEM) | 8 / 0 |
-| L2 distractors | 19% | 24% | 100% | 62% (DINO-WM) | 1 / 1 |
-| L3 pushing | 5% | 69% | 88% | 56% (INTACT, CEM) | 7 / 0 |
-| L4 random slips | 10% | 90% | 91% | 86% (LpWM; INTACT, direct) | 2 / 0 |
-| L5 hidden wind | 29% | 99.9% | 99.9% | 100% (INTACT, direct) | 7 / 0 |
+| Level | Random moves | Lookup, images | Lookup, true state | Lookup with planning, images | Best model | Scores clearly below / above the image lookup |
+| --- | ---: | ---: | ---: | ---: | --- | ---: |
+| L0 empty | 12% | 100% | 100% | 100% | 88% (DINO-WM) | 8 / 0 |
+| L1 maze | 19% | 99.6% | 100% | 100% | 72% (INTACT, CEM) | 8 / 0 |
+| L2 distractors | 19% | 24% | 100% | 19% | 62% (DINO-WM) | 1 / 1 |
+| L3 pushing | 5% | 69% | 88% | 98% | 56% (INTACT, CEM) | 7 / 0 |
+| L4 random slips | 10% | 90% | 91% | 100% | 86% (LpWM; INTACT, direct) | 2 / 0 |
+| L5 hidden wind | 29% | 99.9% | 99.9% | 100% | 100% (INTACT, direct) | 7 / 0 |
 
 Random moves and lookups ran on 1,000 fresh tasks per level, the models on CleanJepa's 50. "Clearly" means p < 0.05 in
 an exact test, corrected for all 48 comparisons. The 10% for random moves on L4 is an unlucky draw: the exact chance on
@@ -339,26 +339,46 @@ those tasks is 13%.
   except L3 (61%).
 - **Less data would not fix that.** With 10 episodes instead of 1,000, the true-state lookup still solves 65% to 88% on
   every level except L3, where it falls from 88% to 16%.
-- **Distant goals do, on four levels.** Since version 0.7.0, CleanJepa's `eval_plan.py --far` puts every goal 200
-  random moves from its start and at least 12 cells away, with a budget of 16 moves instead of 25 on L0. On those tasks,
-  `grid9-far` here, the image lookup falls to 18.5% on L0, 10.1% on L1, 0% on L2 and 19.0% on L4, while a perfect
-  planner still solves at least 97.5%. On L1 and L2, the other goals are more than 25 moves away. A lookup that sees the
-  true cells still solves 99.7% on L0, because nothing is in the way there: moving toward the goal at every step is
-  enough. CleanJepa leaves out L3, where a random walk rarely moves the block 12 cells, and L5, where the lookup still
-  solves almost every task. The full report is in
-  [reports/grid9-far.md](https://github.com/plouis01/wmaudit/blob/main/reports/grid9-far.md).
-- **L2 is the exception.** Its flicker and drifting square defeat the image lookup. DINO-WM clearly beats it, and is the
-  only model there that is clearly better than random moves.
+- **Planning on the recorded moves solves nearly all the rest.** A [lookup that also plans](#the-lookup) joins moves
+  from different episodes. Comparing images, it solves 98% on L3 and every task on L0, L1, L4 and L5, and 40 of the 48
+  scores are clearly below it. On L0, L1 and L4, it needs only 100 of the 1,000 episodes for that.
+- **L2 is the exception.** Its flicker and drifting square defeat both image lookups: no two of its 60,000 recorded
+  frames are alike. DINO-WM clearly beats them, and is the only model there that is clearly better than random moves.
 - **50 tasks are few.** Two models must differ by about 28 points to be told apart reliably. Seeing a 10-point
   difference takes 392 tasks each.
 
+Distant goals defeat the lookup that copies from images, but not the one that plans. Since version 0.7.0, CleanJepa has
+a setting for them: `eval_plan.py --far` puts every goal 200 random moves from its start and at least 12 cells away,
+with a budget of 16 moves instead of 25 on L0. These tasks are `grid9-far` here. Of 1,000 per level, the policies that
+learn nothing solve:
+
+| Level | Lookup, images | Lookup, true state | Lookup with planning, images | Lookup with planning, true state | Best possible |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| L0 empty | 18.5% | 99.7% | 100% | 100% | 100% |
+| L1 maze | 10.1% | 31.3% | 97.5% | 97.5% | 97.5% |
+| L2 distractors | 0% | 31.9% | 0% | 97.5% | 97.5% |
+| L4 random slips | 19.0% | 33.4% | 97.4% | 97.4% | 97.8% |
+
+- **On L0, L1 and L4, memory is still enough for a policy that plans.** The training data has every move from every
+  cell, so planning on those does as well as the exact solver. On L1 and L2, the other goals are more than 25 moves
+  away. L0 does not even take planning: nothing is in the way, so moving toward the goal at every step is enough.
+- **L2 takes more than that: seeing where the agent is.** No two of its images are alike, so neither image lookup has
+  anything to go by. With the true state, planning on the recorded moves is enough there too, so the audit flags L2 as
+  well.
+
+CleanJepa leaves out L3, where a random walk rarely moves the block 12 cells, and L5, where the lookup still solves
+almost every task. The full report is in
+[reports/grid9-far.md](https://github.com/plouis01/wmaudit/blob/main/reports/grid9-far.md).
+
 This does not show that the models memorise, or that Grid9 is a bad benchmark. Grid9 is a small diagnostic, it draws
 fresh tasks, its notes say how noisy 50 tasks are, and each model was trained once per level, for 10 epochs. It does
-show that a score on Grid9 cannot yet tell planning from memory. The full report is in
+show that a score on the near goals cannot tell planning from memory. And a score on the distant ones cannot tell a
+model that has learned the rules from one that remembers every move and plans on them. The full report is in
 [reports/grid9.md](https://github.com/plouis01/wmaudit/blob/main/reports/grid9.md).
 
 The image lookup is now part of CleanJepa's own evaluation as well. Since version 0.5.1, its `eval_plan.py` [reports
 it](https://github.com/HappyFox001/CleanJepa/pull/118) next to random moves if you pass the training file with `--data`.
+It copies and does not plan, so with `--far` it understates what memory can do.
 
 ## Use it
 
@@ -437,7 +457,7 @@ wmaudit grid9-l0
 `grid9-far` runs all four.
 
 These commands wrote the nine full reports. Most of them read the `scores` folder, so run them in a clone of this
-repository. On an Apple M2, they take about 60, 80, 150, 120, 16, 55, 30, 10 and 10 minutes:
+repository. On an Apple M2, they take about 60, 80, 150, 120, 16, 55, 30, 13 and 11 minutes:
 
 ```bash
 wmaudit tworoom tworoom-50-100 tworoom-75-150 --sizes 10 30 100 300 1000 --scores scores/tworoom-lewm-paper.json --out reports/tworoom
@@ -502,6 +522,12 @@ and `pixels` compares images, which is what most world models get.
 
 If the lookup scores 80%, a model that scores 70% may still understand its world, but this benchmark cannot show it.
 
+Where recorded frames repeat exactly, as in a grid world, there is also a `lookup with planning`. It takes identical
+frames as one state, counts where each recorded action led from there, and plays the action that gives the best chance
+of reaching the goal within the steps left. It learns nothing either: it knows only the recorded moves, and acts at
+random where they show no way to the goal. If this one scores 80%, a model that scores 70% may well be planning, but the
+benchmark cannot show that it knows more than the moves in its training data.
+
 ## Audit your own benchmark
 
 Describe the tasks and the training data in one class. This one is complete; save it as `mine.py`:
@@ -560,7 +586,8 @@ wmaudit mine:Point
 The audit even finds a flaw in this example: about 1% of its tasks start at their goal. Three optional methods add to
 the report: `rest_actions` for a do-nothing score, `straight_actions` for walking straight at the goal and
 `best_actions` for the ceiling. If some training episodes are replays of others, pass `copies` to `Recording`: hiding
-the episode that a task was cut from then hides its replays too. See
+the episode that a task was cut from then hides its replays too. If the frames of your world repeat exactly, as in a
+grid, set `discrete = True`, and the audit also runs the [lookup with planning](#the-lookup). See
 [benchmark.py](https://github.com/plouis01/wmaudit/blob/main/src/wmaudit/benchmark.py) for the interface and
 [tworoom.py](https://github.com/plouis01/wmaudit/blob/main/src/wmaudit/benchmarks/tworoom.py) for a real adapter.
 
@@ -598,7 +625,9 @@ MyModel())`.
 ## Limits
 
 - The lookup is one simple kind of memory. A high score proves that memory is enough; a low score does not prove that it
-  is not. The `pixels` version compares small thumbnails (in Grid9, the mean colour of each cell; in Two-Room, the mean
+  is not. Grid9's distant goals show how far off it can be: on L1, copying solves 10% from images, and planning on the
+  same recorded moves 97.5%. The lookup with planning needs frames that repeat exactly, so only Grid9 has it. The
+  `pixels` version compares small thumbnails (in Grid9, the mean colour of each cell; in Two-Room, the mean
   brightness of each patch of 14x14 pixels), so noise in the image defeats it.
 - Cube, Push-T and Reacher have no images here: the recorded ones take another 19 GB, 14 GB and 17 GB, and `wmaudit` has
   only the parts of the worlds that matter for their physics. So there is no image lookup, and the reference policies

@@ -93,6 +93,8 @@ class Benchmark:
         recording: The training data.
         source: (B,) the recorded episode each task was cut from, or -1 for a task that was drawn fresh.
         start_counts: Whether a task that starts at its goal is solved at once. If not, a step has to end there.
+        discrete: Whether the world has a limited number of states and actions, like a grid, so that recorded frames
+            repeat exactly. The audit then also tries a lookup that plans on the recorded moves.
     """
 
     name: str
@@ -100,6 +102,7 @@ class Benchmark:
     recording: Recording
     source: np.ndarray
     start_counts: bool = True
+    discrete: bool = False
 
     def reset(self) -> None:
         """Put every task back at its start."""

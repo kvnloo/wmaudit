@@ -9,9 +9,10 @@ pytest.importorskip("cleanjepa")
 from cleanjepa.worlds import Grid9World, RandomPolicy  # noqa: E402
 from cleanjepa.worlds.grid9 import to_discrete  # noqa: E402
 
-from wmaudit import Best, Lookup, Random, rollout  # noqa: E402
+from wmaudit import Best, Lookup, PlanningLookup, Random, rollout  # noqa: E402
 from wmaudit.benchmarks import GRID9, GRID9_FAR, find  # noqa: E402
 from wmaudit.benchmarks.grid9 import CELLS, Grid9, dynamics, thumbnails, training_data  # noqa: E402
+from wmaudit.policies import number  # noqa: E402
 
 PUBLISHED_RANDOM = {"l0": 20, "l1": 16, "l2": 16, "l3": 8, "l4": 6, "l5": 34}
 GRID = torch.tensor([9, 1])
@@ -136,6 +137,60 @@ def test_rollouts_agree_with_the_exact_solution(level):
 def test_pixels_are_as_good_as_the_state_where_they_show_all_of_it(level):
     bench = Grid9(level)
     np.testing.assert_array_equal(rollout(bench, Lookup("pixels")), rollout(bench, Lookup("state")))
+
+
+@pytest.mark.parametrize(
+    "level, different", [("l0", 81), ("l1", 65), ("l2", 60_000), ("l3", 4_581), ("l4", 81), ("l5", 81)]
+)
+def test_frames_repeat_on_every_level_but_l2(level, different):
+    """One frame for each free cell, or for each pair of cells where L3 was seen. L2 has random distractors."""
+    frames = training_data(level).views["pixels"].states
+    assert len(number(frames, np.ones(frames.shape[:2], bool))[1]) == different
+
+
+@pytest.mark.parametrize("level, cells", [("l0", 81), ("l1", 65), ("l2", 65), ("l4", 81)])
+def test_every_move_is_recorded_from_every_cell(level, cells):
+    """On the levels with distant goals, so there the recorded moves show all the rules."""
+    recording = training_data(level)
+    moves = np.concatenate([recording.views["state"].states, recording.actions], -1)[:, :-1]
+    different, count = np.unique(moves.reshape(-1, 4), axis=0, return_counts=True)
+    assert len(different) == 5 * cells
+    assert count.min() > 100
+
+
+@pytest.mark.parametrize("level, view", [("l0", "state"), ("l0", "pixels"), ("l1", "pixels"), ("l2", "state")])
+def test_planning_on_the_recorded_moves_solves_all_that_can_be_solved(level, view):
+    """Nothing is left to chance here, and the recording has every move from every cell. So the rules say which tasks
+    planning on it solves: those with a way to the goal that fits in the budget, which is cut to rule some out."""
+    bench = Grid9(level, tasks=500)
+    bench.budget = 6
+    solvable = bench.exact(best=True) == 1
+    assert 440 < solvable.sum() < 490
+    np.testing.assert_array_equal(rollout(bench, PlanningLookup(view)), solvable)
+
+
+def test_planning_on_the_recorded_moves_is_as_good_as_the_rules_where_moves_slip():
+    """The recording has each move of L4 from each cell more than 100 times: enough to know how often it slips."""
+    bench = Grid9("l4", tasks=2000)
+    bench.budget = 8
+    exact = bench.exact(best=True)
+    error = np.sqrt((exact * (1 - exact)).sum()) / len(exact)
+    assert 0.5 < exact.mean() < 0.7
+    assert abs(rollout(bench, PlanningLookup("pixels")).mean() - exact.mean()) <= 4 * error
+
+
+def test_planning_has_nothing_to_go_by_in_images_that_never_repeat():
+    bench = Grid9("l2", seed=3)
+    as_random = rollout(bench, Random(np.random.default_rng([3, 1])))
+    np.testing.assert_array_equal(rollout(bench, PlanningLookup("pixels", seed=3)), as_random)
+
+
+def test_distant_goals_stop_copying_but_not_planning():
+    bench = Grid9("l1", seed=1000, tasks=10, far=True)
+    solvable = bench.exact(best=True) == 1
+    assert solvable.sum() >= 8
+    np.testing.assert_array_equal(rollout(bench, PlanningLookup("pixels")), solvable)
+    assert rollout(bench, Lookup("pixels")).sum() <= 3
 
 
 @pytest.mark.parametrize("level", GRID9_FAR)

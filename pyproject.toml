@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "wmaudit"
-version = "0.2.0"
+version = "0.3.0"
 description = "Audit goal-reaching benchmarks for world models: chance, memorisation, ceiling, overlap and noise"
 readme = "README.md"
 license = "MIT AND BSD-3-Clause AND BSD-2-Clause"  # BSD is for the robot in ogbench_cube.

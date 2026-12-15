@@ -112,6 +112,88 @@ class Lookup:
         return episodes[episode], frame
 
 
+class PlanningLookup:
+    """Plan on the recorded moves: what can be solved by remembering the training data and planning with it.
+
+    Frames that are identical in a view are one state. The recorded actions say where each action led from it, and how
+    often. Dynamic programming turns that into the chance to reach the goal within the steps left. The policy plays the
+    action with the highest chance, and among equals the one that arrives soonest. Ties are broken at random. If the
+    current frame or the goal was never recorded, or no recorded moves link them in time, it acts at random.
+
+    That takes frames that repeat exactly, so the audit runs it only on benchmarks that are `discrete`.
+
+    Args:
+        view: Which features to compare. In "state" it has perfect perception; in a pixel view it gets the same inputs
+            as a model that plans from images.
+        skip_source: Ignore the episode a task was cut from, and its copies, to see what the rest of the data gives
+            away.
+        seed: Breaks the ties, and draws the random actions.
+    """
+
+    STEP_COST = 1e-6  # Share of the chance per step: among equally good actions, prefer the one that arrives sooner.
+    TIE = 1e-9  # Share of the chance: actions this close to the best are as good. Covers rounding errors.
+
+    def __init__(self, view: str = "state", skip_source: bool = False, seed: int = 0):
+        self.view, self.skip_source, self.seed = view, skip_source, seed
+
+    def start(self, bench: Benchmark) -> None:
+        # Like the random actions of an audit, so that both solve the same tasks where nothing was recorded.
+        self.rng = np.random.default_rng([self.seed, 1])
+        recording, view = bench.recording, bench.recording.views[self.view]
+        used = recording.training[:, None] & ~recording.padding
+        self.dtype = view.states.dtype
+        state, self.states = number(view.states, used)  # S different states.
+        goal, goals = number(view.goals, used)
+
+        # The recording as P choices, each an action recorded in a state, and M moves, each a choice and where it led.
+        steps = used[:, 1:]  # (E, T - 1) bool, the steps between two frames of `used`.
+        before, after = state[:, :-1][steps], state[:, 1:][steps]
+        actions, action = np.unique(recording.actions[:, :-1][steps], axis=0, return_inverse=True)
+        choices, choice = np.unique(before * len(actions) + action.ravel(), return_inverse=True)
+        moves, move, count = np.unique(choice * len(self.states) + after, return_inverse=True, return_counts=True)
+        self.before, self.actions = choices // len(actions), actions[choices % len(actions)]
+        self.choice, self.after = np.divmod(moves, len(self.states))
+
+        self.best = []  # For each task, see `plan`.
+        episode, copies = np.nonzero(steps)[0], groups(recording)
+        for source, key in zip(bench.source, keys(bench.goal(self.view), view.goals.dtype)):
+            arrived = np.zeros(len(self.states), bool)
+            arrived[state[used & (goal == goals.get(key, -1))]] = True
+            kept = count
+            if self.skip_source and source >= 0:
+                kept = count - np.bincount(move[copies[episode] == copies[source]], minlength=len(count))
+            self.best.append(self.plan(arrived, kept, bench.budget))
+
+    def plan(self, arrived: np.ndarray, count: np.ndarray, budget: int) -> np.ndarray:
+        """(budget, P) bool, the choices that are the best in their state with 1, 2 and up to `budget` steps left.
+
+        Args:
+            arrived: (S,) bool, the states that are at the goal.
+            count: (M,) how often each move was recorded.
+            budget: Steps allowed per task.
+        """
+        best = np.zeros((budget, len(self.before)), bool)
+        chance = count / np.maximum(np.bincount(self.choice, count), 1)[self.choice]
+        first = np.flatnonzero(np.diff(self.before, prepend=-1))  # The first choice in each state that has any.
+        value = arrived.astype(float)  # (S,) the chance to arrive from each state, at first with no step left.
+        for left in range(budget if arrived.any() else 0):
+            worth = np.bincount(self.choice, chance * value[self.after])  # (P,) the chance to arrive after each choice.
+            top = np.zeros(len(value))
+            top[self.before[first]] = np.maximum.reduceat(worth, first)
+            best[left] = (worth > 0) & (worth >= (1 - self.TIE) * top[self.before])
+            value = np.where(arrived, 1 + (left + 1) * self.STEP_COST, top)
+        return best
+
+    def act(self, bench: Benchmark, active: np.ndarray, steps_left: int) -> np.ndarray:
+        chosen = bench.random_actions(self.rng).astype(self.actions.dtype)
+        for task, key in enumerate(keys(bench.state(self.view), self.dtype)):
+            if active[task] and key in self.states:
+                best = np.flatnonzero(self.best[task][steps_left - 1] & (self.before == self.states[key]))
+                if len(best):
+                    chosen[task] = self.actions[self.rng.choice(best)]
+        return chosen
+
+
 class Distance:
     """Euclidean distances from query points to all recorded frames, in the precision of the frames.
 
@@ -156,6 +238,28 @@ def goal_distances(bench: Benchmark, view: str, skip_source: bool = False) -> np
 def groups(recording: Recording) -> np.ndarray:
     """(E,) a number for each episode, shared by the episodes that are copies of one another."""
     return np.arange(len(recording.lengths)) if recording.copies is None else recording.copies
+
+
+def number(frames: np.ndarray, used: np.ndarray) -> tuple[np.ndarray, dict[bytes, int]]:
+    """Number the different frames of a recording.
+
+    Args:
+        frames: (E, T, D) features of the recorded frames.
+        used: (E, T) bool, the frames to number.
+
+    Returns:
+        (E, T) the number of each frame, shared by identical frames, and -1 for frames not in `used`. And the numbers by
+        the key of their frame (see `keys`).
+    """
+    numbers: dict[bytes, int] = {}
+    result = np.full(used.shape, -1)
+    result[used] = [numbers.setdefault(key, len(numbers)) for key in keys(frames[used], frames.dtype)]
+    return result, numbers
+
+
+def keys(frames: np.ndarray, dtype: np.dtype) -> list[bytes]:
+    """(N, D) features -> N keys, which are the same for identical frames only. In the precision of `dtype`."""
+    return [frame.tobytes() for frame in frames.astype(dtype) + 0.0]  # Adding 0 turns -0 into 0.
 
 
 def exposed(bench: Benchmark) -> np.ndarray:

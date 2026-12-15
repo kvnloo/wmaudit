@@ -27,7 +27,11 @@ class Locks(Benchmark):
         plain: Share of tasks whose code is all zeros. If there are any, entering zeros is this world's straight line.
         heldout: Share of tasks cut from an episode that is held out of training, the only recording of that lock.
         copied: Share of tasks cut from an episode that is held out of training, but has a copy in training.
+        pieces: Share of tasks whose code (of three digits or more) is recorded in two pieces, by two other training
+            episodes. A lookup that copies them jams the lock, but one that plans on them opens it.
     """
+
+    discrete = True
 
     def __init__(
         self,
@@ -42,11 +46,12 @@ class Locks(Benchmark):
         plain: float = 0.0,
         heldout: float = 0.0,
         copied: float = 0.0,
+        pieces: float = 0.0,
     ):
         rng = np.random.default_rng(seed)
         self.name, self.budget, self.digits = "locks", notches, digits
-        names = ["leaked", "recorded", "open", "broken", "plain", "heldout", "copied"]
-        counts = [round(share * tasks) for share in (leaked, recorded, open, broken, plain, heldout, copied)]
+        names = ["leaked", "recorded", "open", "broken", "plain", "heldout", "copied", "pieces"]
+        counts = [round(share * tasks) for share in (leaked, recorded, open, broken, plain, heldout, copied, pieces)]
         if sum(counts) > tasks:
             raise ValueError(f"the shares of {', '.join(names)} locks add up to more than 1")
         kinds = np.repeat(names, counts)
@@ -56,19 +61,24 @@ class Locks(Benchmark):
         self.codes[self.kind == "plain"] = 0
 
         # The recording opens the leaked, recorded and held-out locks, and as many locks that are not in the tasks. Then
-        # come the copies of the copied locks.
+        # come the copies of the copied locks, and the first and the second pieces of the codes recorded in pieces.
         seen = np.flatnonzero(np.isin(self.kind, ["leaked", "recorded", "heldout", "copied"]))
         others, twice = np.arange(tasks, 2 * tasks), np.flatnonzero(self.kind[seen] == "copied")
-        locks = np.concatenate([seen, others, seen[twice]])
-        codes = np.concatenate([self.codes[seen], rng.integers(0, digits, (tasks, notches)), self.codes[seen[twice]]])
-        frames = np.stack([features(locks, np.full(len(locks), t)) for t in range(notches + 1)], 1)
-        actions = np.append(codes, np.full((len(locks), 1), REST), 1)[..., None]
+        split, middle = np.flatnonzero(self.kind == "pieces"), notches // 2
+        locks = np.concatenate([seen, others, seen[twice], split, split])
+        codes = np.concatenate([self.codes, rng.integers(0, digits, (tasks, notches))])[locks]
+        parts = len(locks) - 2 * len(split), len(split), len(split)
+        first, last = np.repeat([0, 0, middle], parts), np.repeat([notches, middle, notches], parts)
+        # The padding after a first piece goes on to the goal, so using it by mistake would show.
+        notch = np.minimum(first[:, None] + np.arange(notches + 1), notches)  # (E, T)
+        frames = features(locks[:, None], notch)
+        actions = np.take_along_axis(np.append(codes, np.full((len(locks), 1), REST), 1), notch, 1)[..., None]
         copies = heldout = None
         if np.isin(self.kind, ["heldout", "copied"]).any():
             heldout = np.isin(np.append(self.kind[seen], np.full(len(locks) - len(seen), "")), ["heldout", "copied"])
-            copies = np.append(np.arange(len(seen) + tasks), twice)
-        lengths, views = np.full(len(locks), notches + 1), {"state": View(frames, frames)}
-        self.recording = Recording(actions, lengths, views, copies, heldout)
+            copies = np.arange(len(locks))
+            copies[len(seen) + tasks : len(seen) + tasks + len(twice)] = twice
+        self.recording = Recording(actions, last - first + 1, {"state": View(frames, frames)}, copies, heldout)
         self.source = np.full(tasks, -1)
         self.source[seen] = np.where(self.kind[seen] == "recorded", -1, np.arange(len(seen)))
 
@@ -106,5 +116,5 @@ class Locks(Benchmark):
 
 
 def features(lock: np.ndarray, notch: np.ndarray) -> np.ndarray:
-    """(B, 2): different locks are at least 10 tolerances apart, neighbouring notches 2."""
-    return np.stack([10.0 * lock, 2.0 * notch], -1)
+    """(..., 2): different locks are at least 10 tolerances apart, neighbouring notches 2."""
+    return np.stack(np.broadcast_arrays(10.0 * lock, 2.0 * notch), -1)
