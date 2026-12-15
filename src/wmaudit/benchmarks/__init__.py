@@ -15,9 +15,10 @@ from wmaudit.benchmark import Benchmark
 GRID9 = ("l0", "l1", "l2", "l3", "l4", "l5")
 GRID9_FAR = ("l0", "l1", "l2", "l4")  # Where CleanJepa defines distant goals (`eval_plan.py --far`).
 GOALS = r"(-(?P<offset>\d+)-(?P<budget>\d+))?"
+CLEAR = r"(-(?P<protocol>moderate|strict|clear-id|clear-standard|clear-hard))?"  # CLEAR-LeWM's protocols.
 NAMES = (
-    "tworoom, cube, cube-from-10, pusht, reacher, reacher-strict, grid9, grid9-l0 to grid9-l5, grid9-far, "
-    "grid9-l0-far, locks or module:function"
+    "tworoom, cube, cube-from-10, pusht, reacher, cube-strict, pusht-moderate, reacher-clear-hard and the like, grid9, "
+    "grid9-l0 to grid9-l5, grid9-far, grid9-l0-far, locks or module:function"
 )
 
 
@@ -26,9 +27,10 @@ def find(name: str) -> dict[str, Callable[[int], Benchmark]]:
 
     Names are `tworoom`, `cube`, `pusht` and `reacher`, `tworoom-50-100` and the like (goals 50 steps ahead, a budget
     of 100 steps; any numbers will do), `cube-from-10` and `cube-50-100-from-10` (every task starts at frame 10 of its
-    episode), `reacher-strict` and `reacher-50-100-strict` (CLEAR-LeWM's strict protocol), `grid9-l0` to `grid9-l5`,
-    `grid9` for all six, `grid9-l0-far` and the like (CleanJepa's distant goals, on L0, L1, L2 and L4), `grid9-far` for
-    those four, `locks`, and `module:function` for your own.
+    episode), `cube-strict`, `pusht-moderate`, `reacher-50-100-clear-hard` and the like (CLEAR-LeWM's protocols:
+    `moderate`, `strict`, `clear-id`, `clear-standard` and `clear-hard`, on Cube, Push-T and Reacher), `grid9-l0` to
+    `grid9-l5`, `grid9` for all six, `grid9-l0-far` and the like (CleanJepa's distant goals, on L0, L1, L2 and L4),
+    `grid9-far` for those four, `locks`, and `module:function` for your own.
     """
     if name == "locks":
         from wmaudit.benchmarks.locks import Locks
@@ -43,16 +45,21 @@ def find(name: str) -> dict[str, Callable[[int], Benchmark]]:
             from wmaudit.benchmarks.cube import Cube
 
         return {name: partial(Cube, **numbers(match))}
-    if match := re.fullmatch(rf"pusht{GOALS}", name):
+    if match := re.fullmatch(rf"cube{GOALS}{CLEAR}", name):
+        with packages("cube"):
+            from wmaudit.benchmarks.cube import Cube
+
+        return {name: partial(Cube, protocol=match["protocol"], **numbers(match))}
+    if match := re.fullmatch(rf"pusht{GOALS}{CLEAR}", name):
         with packages("pusht"):
             from wmaudit.benchmarks.pusht import PushT
 
-        return {name: partial(PushT, **numbers(match))}
-    if match := re.fullmatch(rf"reacher{GOALS}(?P<strict>-strict)?", name):
+        return {name: partial(PushT, protocol=match["protocol"], **numbers(match))}
+    if match := re.fullmatch(rf"reacher{GOALS}{CLEAR}", name):
         with packages("reacher"):
             from wmaudit.benchmarks.reacher import Reacher
 
-        return {name: partial(Reacher, strict=bool(match["strict"]), **numbers(match))}
+        return {name: partial(Reacher, protocol=match["protocol"], **numbers(match))}
     if match := re.fullmatch(r"grid9(-(?P<level>l[0-5]))?(?P<far>-far)?", name):
         far, allowed = bool(match["far"]), GRID9_FAR if match["far"] else GRID9
         if match["level"] not in (None, *allowed):

@@ -50,6 +50,20 @@ def fisher(solved_a: int, tasks_a: int, solved_b: int, tasks_b: int) -> float:
     return sum(way for way in ways if way <= observed) / comb(tasks_a + tasks_b, solved)
 
 
+def mcnemar(a: Sequence[bool], b: Sequence[bool]) -> float:
+    """Exact two-sided p-value of "A and B are equally good", when both were scored on the same tasks.
+
+    Only the tasks that one solves and the other does not tell them apart. If both are equally good, each of those is
+    as likely to go one way as the other.
+    """
+    if len(a) != len(b):
+        raise ValueError(f"{len(a)} outcomes against {len(b)}: both must be scored on the same tasks")
+    only_a = sum(bool(x) and not y for x, y in zip(a, b))
+    only_b = sum(bool(y) and not x for x, y in zip(a, b))
+    split = only_a + only_b
+    return min(1.0, 2 * sum(comb(split, k) for k in range(min(only_a, only_b) + 1)) / 2**split)
+
+
 def holm(p_values: Sequence[float]) -> list[float]:
     """Holm-adjusted p-values: comparing them with 0.05 keeps the chance of any false alarm below 5%."""
     adjusted, worst = [0.0] * len(p_values), 0.0

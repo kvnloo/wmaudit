@@ -6,7 +6,7 @@ from typing import Protocol
 
 import numpy as np
 
-from wmaudit.benchmark import Benchmark
+from wmaudit.benchmark import Benchmark, Recording
 
 
 class Policy(Protocol):
@@ -140,15 +140,30 @@ class Distance:
 
 
 def goal_distances(bench: Benchmark, view: str, skip_source: bool = False) -> np.ndarray:
-    """(B, E, T) distance from every recorded frame to every goal, infinite where the frame may not be used."""
+    """(B, E, T) distance from every recorded frame to every goal, infinite where the frame may not be used: in padding,
+    in episodes held out of training, and with `skip_source` in the episode that a task was cut from and its copies."""
     recording = bench.recording
     distance = Distance(recording.views[view].goals, recording.padding)(bench.goal(view))
     distance[:, recording.padding] = np.inf
+    distance[:, ~recording.training] = np.inf
     if skip_source:
-        copies = np.arange(len(recording.lengths)) if recording.copies is None else recording.copies
+        copies = groups(recording)
         cut = bench.source >= 0
         distance[cut[:, None] & (copies[bench.source][:, None] == copies)] = np.inf  # The own episode and its copies.
     return distance
+
+
+def groups(recording: Recording) -> np.ndarray:
+    """(E,) a number for each episode, shared by the episodes that are copies of one another."""
+    return np.arange(len(recording.lengths)) if recording.copies is None else recording.copies
+
+
+def exposed(bench: Benchmark) -> np.ndarray:
+    """(B,) bool, tasks cut from an episode that is training data or that has copies in the training data."""
+    recording, source = bench.recording, bench.source
+    copies = groups(recording)
+    trained = np.isin(copies, copies[recording.training])  # (E,) episodes whose group has a training episode.
+    return (source >= 0) & trained[np.maximum(source, 0)]
 
 
 def batches(tasks: np.ndarray, frames: int, pairs: int = 2**24) -> list[np.ndarray]:

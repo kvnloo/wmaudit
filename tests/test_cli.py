@@ -5,6 +5,7 @@ from pathlib import Path
 
 import pytest
 
+from wmaudit import audit
 from wmaudit.benchmarks.locks import Locks
 from wmaudit.cli import main
 
@@ -61,6 +62,25 @@ def test_models_are_compared_with_policies_that_saw_as_much(tmp_path, capsys):
     assert header + "Against lookup (state), 50.0% |\n" in report
 
 
+def test_scores_task_by_task(tmp_path, capsys):
+    """A model that solves the tasks of the lookup but 8 does worse than the lookup, which only a test task by task
+    can tell. Without the same tasks, the comparison falls back on Fisher's test."""
+    lookup = audit(leaky, [1, 2]).outcomes["lookup (state)"]
+    worse = lookup.replace("1", "0", 8)
+    scores = tmp_path / "scores.json"
+    published = {"tasks": 200, "seeds": [1, 2], "solved": {"locks": {"worse": worse.count("1")}}}
+    scores.write_text(json.dumps({**published, "outcomes": {"locks": {"worse": worse}}}))
+    main([f"{__name__}:leaky", "--seeds", "1", "2", "--scores", str(scores)])
+    report = capsys.readouterr().out
+    assert "| worse | 76% | +76 points, better (p < 0.001) | -4 points, worse (p = 0.0078) |" in report
+    assert "in McNemar's exact test, which compares them task by task on the same tasks" in report
+    assert "Published model scores, on the 200 tasks of this audit (seeds 1 and 2), compared task by task:" in report
+    main([f"{__name__}:leaky", "--runs", "2", "--scores", str(scores)])
+    output = capsys.readouterr()
+    assert "| worse | 76% | +76 points, better (p < 0.001) | -4 points, unclear (p = 0.4" in output.out
+    assert "To compare task by task, audit the same tasks: --seeds 1 2" in output.err
+
+
 def test_scores_for_another_benchmark_give_a_warning(tmp_path, capsys):
     scores = tmp_path / "scores.json"
     scores.write_text(json.dumps({"tasks": 100, "solved": {"lock": {"typo": 3}}}))
@@ -68,7 +88,14 @@ def test_scores_for_another_benchmark_give_a_warning(tmp_path, capsys):
     assert "has no scores for locks" in capsys.readouterr().err
 
 
-BAD_SCORES = ['{"tasks": 50}', '{"tasks": 50, "solved": {"locks": {"impossible": 51}}}', "no json"]
+BAD_SCORES = [
+    '{"tasks": 50}',
+    '{"tasks": 50, "solved": {"locks": {"impossible": 51}}}',
+    "no json",
+    '{"tasks": 2, "solved": {"locks": {"m": 1}}, "outcomes": {"locks": {"m": "10"}}}',
+    '{"tasks": 2, "seeds": [0], "solved": {"locks": {"m": 1}}, "outcomes": {"locks": {"m": "1"}}}',
+    '{"tasks": 2, "seeds": [0], "solved": {"locks": {"m": 2}}, "outcomes": {"locks": {"m": "10"}}}',
+]
 
 
 @pytest.mark.parametrize("content", BAD_SCORES)
@@ -87,6 +114,8 @@ MISTAKES = [
     ["no.such.module:make"],
     [f"{__name__}:absent"],
     ["locks", "--runs", "0"],
+    ["locks", "--runs", "2", "--seeds", "1", "2"],
+    ["locks", "--seeds", "1", "1"],
 ]
 
 

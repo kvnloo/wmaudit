@@ -1,8 +1,10 @@
 """The Reacher adapter against LeWM's published data, its own sampler, the code that recorded the data, and what others
 measured."""
 
+import json
 import sys
 from functools import partial
+from pathlib import Path
 from types import SimpleNamespace
 
 import numpy as np
@@ -22,6 +24,7 @@ from wmaudit.benchmarks.reacher import (  # noqa: E402
     Reacher,
     fingertips,
     model,
+    pose,
     reached,
 )
 
@@ -183,6 +186,44 @@ def test_success_counts_after_either_physics_step(five):
     assert not reached(world.qpos, bench.target[0])  # After both physics steps, the arm is past the goal.
 
 
+def test_the_moderate_test_takes_the_shoulder_the_short_way_round():
+    """CLEAR-LeWM's moderate test: a full turn of the shoulder brings the arm back."""
+    goal = np.array([1.0, -0.5])
+    assert reached(goal + [2 * np.pi + 0.049, 0], goal, periodic=True)
+    assert reached(goal + [-2 * np.pi, -0.049], goal, periodic=True)
+    assert not reached(goal + [0.051, 0], goal, periodic=True)
+    assert not reached(goal + [0, 2 * np.pi], goal, periodic=True)  # Not the wrist.
+
+
+def test_poses_less_than_one_apart_pass_the_moderate_test():
+    rng = np.random.default_rng(0)
+    angles = rng.uniform(-10, 10, (100_000, 2))
+    turns = 2 * np.pi * rng.integers(-1, 2, 100_000)  # Of the shoulder.
+    goals = angles + rng.normal(0, 0.04, angles.shape) + np.column_stack([turns, np.zeros(100_000)])
+    near = np.linalg.norm(pose(angles, periodic=True) - pose(goals, periodic=True), axis=1) < 1
+    assert 0.2 < near.mean() < 0.8
+    np.testing.assert_array_equal(reached(angles, goals, periodic=True)[near], True)
+
+
+def test_moderate_success_counts_only_when_an_action_ends(five):
+    """CLEAR-LeWM's moderate test runs both physics steps of an action. An arm that swings through its goal between
+    them has not reached it."""
+    bench = Reacher(0, tasks=1, protocol="moderate")
+    bench.target = bench.start.copy()
+    bench.start, bench.start_speed = bench.target - [[0.06, 0]], np.array([[4.0, 0]])  # 0.08 radians per physics step.
+    bench.reset()
+    bench.step(np.zeros((1, 2)), np.ones(1, bool))
+    assert not bench.success()[0]
+
+
+def test_held_out_tasks(five):
+    """Under CLEAR-LeWM's `clear-standard`, a task is cut from an episode held out of training, and the older
+    protocols keep LeWM's test."""
+    bench = Reacher(0, tasks=1, protocol="clear-standard")
+    assert bench.name == "reacher-clear-standard" and bench.test == "lewm"
+    assert bench.recording.heldout.sum() == 1 and bench.recording.heldout[bench.source].all()
+
+
 def test_fingertips_are_where_mujoco_puts_the_finger():
     world = mujoco.MjData(model())
     for angles in np.random.default_rng(0).uniform(-3, 3, (20, 2)):
@@ -243,7 +284,7 @@ def test_other_goals_and_budgets(five):
     with pytest.raises(ValueError, match="longest episode has 201 frames"):
         Reacher(offset=201)
     ((name, make),) = find("reacher-50-100-strict").items()
-    assert make.keywords == {"strict": True, "offset": 50, "budget": 100}
+    assert make.keywords == {"protocol": "strict", "offset": 50, "budget": 100}
     assert Reacher(0, tasks=5, offset=50, budget=100, strict=True).name == name
     with pytest.raises(ValueError, match="only 5 episodes"):
         make(0)  # Like CLEAR-LeWM, 100 tasks, each from another episode.
@@ -315,6 +356,13 @@ def test_random_actions_do_as_well_as_in_the_original_world(everything):
     bench = Reacher(42, tasks=100)
     solved = sum(int(rollout(bench, Random(np.random.default_rng(seed))).sum()) for seed in range(10))
     assert stats.fisher(solved, 1000, 16, 100) > 0.05
+
+
+def test_lewm_outcomes_task_by_task():
+    """scores/clear-lewm-v1.json gives LeWM's outcomes on the strict tasks in the order of CLEAR-LeWM's lists."""
+    published = json.loads((Path(__file__).parents[1] / "scores" / "clear-lewm-v1.json").read_text())
+    failed = [task for task, outcome in enumerate(published["outcomes"]["reacher-strict"]["LeWM"]) if outcome == "0"]
+    assert failed == [100 * i + task for i, seed in enumerate(STRICT_ROWS) for task in LEWM_FAILED[seed]]
 
 
 @pytest.mark.slow

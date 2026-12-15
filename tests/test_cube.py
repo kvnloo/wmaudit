@@ -13,7 +13,22 @@ from make_cube import FIVE_EPISODES, play  # noqa: E402
 
 from wmaudit import Best, Lookup, Random, Rest, Straight, audit, rollout, stats  # noqa: E402
 from wmaudit.benchmarks import cube, find  # noqa: E402
-from wmaudit.benchmarks.cube import ARM, CUBE, FRAMES, TOLERANCE, Cube, command, hands, model  # noqa: E402
+from wmaudit.benchmarks.cube import (  # noqa: E402
+    ARM,
+    CUBE,
+    FRAMES,
+    POSE,
+    STRICT,
+    TOLERANCE,
+    TURN,
+    Cube,
+    angle,
+    command,
+    hands,
+    model,
+    orientation,
+    symmetric_angle,
+)
 from wmaudit.benchmarks.lewm import draw  # noqa: E402
 
 ORIGINAL_PHYSICS = tuple(map(int, mujoco.__version__.split(".")[:2])) < (3, 7)  # Then the gripper changed.
@@ -49,6 +64,66 @@ def five(forget, monkeypatch):
 def everything():
     if not cube.DATA.exists():
         pytest.skip("needs the training data: run `wmaudit cube` once")
+
+
+def turned(quaternions: np.ndarray, axes: np.ndarray, degrees: np.ndarray) -> np.ndarray:
+    """(N, 4) orientations (w, x, y, z), turned further about (N, 3) axes of the cube by (N,) angles."""
+    half = np.radians(degrees)[:, None] / 2
+    w, v = quaternions[:, :1], quaternions[:, 1:]
+    dw, dv = np.cos(half), np.sin(half) * axes / np.linalg.norm(axes, axis=1, keepdims=True)
+    return np.concatenate([w * dw - (v * dv).sum(1, keepdims=True), w * dv + dw * v + np.cross(v, dv)], 1)
+
+
+def test_turns_of_the_cube_up_to_its_symmetries():
+    """A quarter turn about an axis of the cube leaves it looking the same."""
+    rng = np.random.default_rng(0)
+    start = rng.normal(size=(1000, 4))
+    quarter = turned(start, np.eye(3)[rng.integers(0, 3, 1000)], np.full(1000, 90.0))
+    np.testing.assert_allclose(angle(start, quarter), 90, rtol=0, atol=1e-6)
+    np.testing.assert_allclose(symmetric_angle(start, quarter), 0, rtol=0, atol=1e-5)
+    small = turned(start, rng.normal(size=(1000, 3)), np.full(1000, 10.0))
+    np.testing.assert_allclose(angle(start, small), 10, rtol=0, atol=1e-6)
+    np.testing.assert_allclose(symmetric_angle(start, small), 10, rtol=0, atol=1e-6)
+
+
+@pytest.mark.parametrize("test, measure", [(STRICT, symmetric_angle), (POSE, angle)])
+def test_orientations_less_than_one_apart_pass_the_test(test, measure):
+    rng = np.random.default_rng(0)
+    start = rng.normal(size=(100_000, 4))
+    goal = turned(start, rng.normal(size=(100_000, 3)), rng.uniform(0, 30, 100_000))
+    if test.symmetric:  # Seen from another side.
+        goal = turned(goal, np.eye(3)[rng.integers(0, 3, 100_000)], 90.0 * rng.integers(0, 4, 100_000))
+    near = np.linalg.norm(orientation(start, test) - orientation(goal, test), axis=1) < 1
+    assert 0.2 < near.mean() < 0.8
+    assert (measure(start, goal)[near] < test.angle).all()
+
+
+def test_strict_success_takes_three_steps_in_a_row_at_the_goal(five):
+    """At the start of an episode, the cube rests at its goal and the hand is far from it: the task is solved after the
+    third step, not before. Turned 20 degrees from its goal, it never is."""
+    _, positions, velocities = cube.episodes()
+    for degrees, solved in ((0.0, [False, False, True]), (20.0, [False, False, False])):
+        bench = Cube(0, tasks=1, protocol="strict")
+        bench.start, bench.start_velocity = positions[:1, 0].astype(float), velocities[:1, 0].astype(float)
+        bench.target = positions[:1, 0, CUBE].astype(float)
+        bench.target_turn = turned(positions[:1, 0, TURN].astype(float), np.array([[0, 0, 1.0]]), np.array([degrees]))
+        bench.reset()
+        outcomes = []
+        for _ in solved:
+            bench.step(bench.rest_actions(), np.ones(1, bool))
+            outcomes.append(bool(bench.success()[0]))
+        assert outcomes == solved
+    assert bench.best_actions(bench.budget) is None
+
+
+def test_clear_lewm_protocols(five):
+    """Its older protocols score the cube's orientation without its symmetries, for five steps in a row."""
+    bench = Cube(0, tasks=1, protocol="clear-hard")
+    assert (bench.name, bench.test) == ("cube-clear-hard", POSE)
+    assert bench.recording.heldout.sum() == 1 and bench.recording.heldout[bench.source].all()
+    assert find("cube-strict")["cube-strict"].keywords == {"protocol": "strict"}
+    with pytest.raises(ValueError, match="draw the frames that tasks start at"):
+        Cube(0, protocol="strict", frame=10)
 
 
 def test_recorded_actions_lead_from_one_recorded_state_to_the_next(five):

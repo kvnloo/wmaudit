@@ -7,12 +7,16 @@ come within 20 pixels of those, and the block's angle within 20 degrees. The bud
 The tasks follow LeWM's `eval.py`, the world stable-worldmodel's `PushT`, rebuilt on the physics engine that it uses,
 pymunk. The training data are replays of 185 demonstrations, each 101 times with different noise. Played from the
 start of an episode, the recorded actions give back the recorded states, in 99% of episodes to within 0.001 pixels.
+
+CLEAR-LeWM's protocols draw other tasks: none that start solved, and each from another episode. Its strict protocol
+counts the block alone, which has to stay within 10 pixels and 10 degrees of its goal for three steps in a row.
 """
 
 from __future__ import annotations
 
 import os
 import sys
+from dataclasses import dataclass, replace
 from functools import cache
 from pathlib import Path
 
@@ -20,6 +24,7 @@ import numpy as np
 import pymunk
 
 from wmaudit.benchmark import Benchmark, Recording, View
+from wmaudit.benchmarks import clear_lewm
 from wmaudit.benchmarks.lewm import draw
 
 SOURCE = "hf://datasets/galilai-group/lewm-pusht/pusht_expert_train.lance"
@@ -32,31 +37,62 @@ GAIN, DAMPING = 100, 20  # Of the controller that pulls the agent to its target.
 SUBSTEPS, DT = 10, 0.01  # Per action.
 
 
+@dataclass(frozen=True)
+class Test:
+    """What success takes: positions within `tolerance` pixels and the block's angle within `angle` radians, for `hold`
+    steps in a row. The positions are those of the agent and the block together, or with `block_only` the block's."""
+
+    tolerance: float = TOLERANCE
+    angle: float = ANGLE
+    block_only: bool = False
+    hold: int = 1
+
+
+LEWM = Test()  # Also that of CLEAR-LeWM's other protocols.
+STRICT = Test(10.0, np.pi / 18, block_only=True, hold=3)  # CLEAR-LeWM's strict protocol.
+
+
 class PushT(Benchmark):
-    """Push-T with tasks drawn the way LeWM draws them. `PushT(42)` has the 50 tasks of its `eval.py`.
+    """Push-T with tasks drawn the way LeWM draws them. `PushT(42)` has the 50 tasks of its `eval.py`, and
+    `PushT(42, protocol="strict")` the 100 of CLEAR-LeWM's strict protocol with seed 42.
 
     Views:
-        state: The positions of the agent and the block, and the block's angle. The goal is the same.
+        state: The positions of the agent and the block, and the block's angle. The goal is the same, or under the
+            strict test the block's position and angle in a frame and in the two before.
 
     Args:
         seed: Draws the tasks.
-        tasks: Number of tasks.
+        tasks: Number of tasks: 50, or 100 under CLEAR-LeWM's protocols, as in their evaluations.
         offset: Steps from the start of a task to its goal, in the episode that it is cut from.
         budget: Steps allowed per task.
+        protocol: Draw the tasks and test their success like one of CLEAR-LeWM's protocols: "moderate", "strict",
+            "clear-id", "clear-standard" or "clear-hard".
     """
 
     start_counts = False
 
-    def __init__(self, seed: int = 0, tasks: int = 50, offset: int = 25, budget: int = 50):
+    def __init__(
+        self, seed: int = 0, tasks: int | None = None, offset: int = 25, budget: int = 50, protocol: str | None = None
+    ):
+        clear_lewm.check(protocol)
         self.name = "pusht" if (offset, budget) == (25, 50) else f"pusht-{offset}-{budget}"
-        self.budget, self.recording = budget, training_data()
-        _, states, _ = episodes()
-        self.source, self.frame = draw(self.recording.lengths, seed, tasks, offset)
+        self.test = STRICT if protocol == "strict" else LEWM
+        self.budget, self.recording = budget, training_data(self.test)
+        _, states, lengths = episodes()
+        if protocol is None:
+            self.source, self.frame = draw(lengths, seed, tasks or 50, offset)
+        else:
+            self.name += f"-{protocol}"
+            allowed = clear_starts(states, lengths, protocol, offset)
+            self.source, self.frame, heldout = clear_lewm.sample(allowed, protocol, seed, tasks)
+            if heldout is not None:
+                self.recording = replace(self.recording, heldout=heldout)
         self.start = states[self.source, self.frame].astype(np.float64)
         self.target = states[self.source, self.frame + offset].astype(np.float64)
 
     def reset(self) -> None:
         self.tables = [Table(state) for state in self.start]
+        self.held = np.zeros(len(self.source), int)  # Steps in a row that ended at the goal.
 
     @property
     def states(self) -> np.ndarray:
@@ -64,17 +100,24 @@ class PushT(Benchmark):
         return np.stack([table.state() for table in self.tables])
 
     def state(self, view: str) -> np.ndarray:
-        return features(self.states)
+        return features(self.states, self.test)
 
     def goal(self, view: str) -> np.ndarray:
-        return features(self.target)
+        if self.test == LEWM:
+            return features(self.target)
+        return np.tile(features(self.target, self.test, agent=False), self.test.hold)
 
     def success(self) -> np.ndarray:
-        return reached(self.states, self.target)
+        if self.test.hold == 1:
+            return reached(self.states, self.target, self.test)
+        return self.held >= self.test.hold
 
     def step(self, actions: np.ndarray, active: np.ndarray) -> None:
         for task in np.flatnonzero(active):
             self.tables[task].step(actions[task])
+        if self.test.hold > 1:
+            near = reached(self.states, self.target, self.test)
+            self.held = np.where(active, np.where(near, self.held + 1, 0), self.held)
 
     def random_actions(self, rng: np.random.Generator) -> np.ndarray:
         return rng.uniform(-1, 1, (len(self.source), 2)).astype(np.float32)
@@ -88,12 +131,15 @@ class PushT(Benchmark):
         way = (self.target[:, :2] - self.states[:, :2]) / REACH
         return way / np.maximum(np.abs(way).max(1, keepdims=True), 1)
 
-    def best_actions(self, steps_left: int) -> np.ndarray:
+    def best_actions(self, steps_left: int) -> np.ndarray | None:
         """The recorded actions of the episode that a task was cut from.
 
         They miss a few goals, because a task starts 10 ms after its recorded frame (see `Table`): 0.2% of those 25
-        steps ahead, and 3% of those 75 steps ahead.
+        steps ahead, and 3% of those 75 steps ahead. Nor need they stay at the goal, so under the strict test there is
+        no best policy.
         """
+        if self.test.hold > 1:
+            return None
         frame = self.frame + self.budget - steps_left
         return self.recording.actions[self.source, np.minimum(frame, self.recording.actions.shape[1] - 1)]
 
@@ -135,15 +181,39 @@ class Table:
         return np.array([*agent.position, *block.position, block.angle % (2 * np.pi), *agent.velocity])
 
 
-def reached(states: np.ndarray, goals: np.ndarray) -> np.ndarray:
+def reached(states: np.ndarray, goals: np.ndarray, test: Test = LEWM) -> np.ndarray:
     """(B, 7) states, (B, 7) goals -> (B,) bool, like `PushT.eval_state`.
 
     The positions of the agent and the block together must be within 20 pixels of the goal's, so the agent counts as
-    much as the block. The block's angle must be within 20 degrees.
+    much as the block. The block's angle must be within 20 degrees. Other tests change the numbers, or count the block
+    alone.
     """
-    near = np.linalg.norm(goals[:, :4] - states[:, :4], axis=1) < TOLERANCE
+    where = slice(2, 4) if test.block_only else slice(0, 4)
+    near = np.linalg.norm(goals[:, where] - states[:, where], axis=1) < test.tolerance
     turn = np.abs(goals[:, 4] - states[:, 4])
-    return near & (np.minimum(turn, 2 * np.pi - turn) < ANGLE)
+    return near & (np.minimum(turn, 2 * np.pi - turn) < test.angle)
+
+
+def clear_starts(states: np.ndarray, lengths: np.ndarray, protocol: str, offset: int) -> np.ndarray:
+    """(E, T - offset) bool, the frames that CLEAR-LeWM lets a task start at: those with a goal `offset` steps later in
+    the same episode, that do not start solved, and under `clear-hard` start at least 50 pixels from it.
+
+    In float32, as CLEAR-LeWM measures them, so that the few starts at a threshold fall on the same side.
+    """
+    if not 0 < offset < states.shape[1]:
+        raise ValueError(f"no goal is {offset} steps ahead: the longest episode has {states.shape[1]} frames")
+    starts, goals = states[:, :-offset], states[:, offset:]
+    distance = np.linalg.norm(goals[..., :4] - starts[..., :4], axis=-1)
+    turn = np.abs(goals[..., 4] - starts[..., 4])
+    turn = np.minimum(turn, 2.0 * np.pi - turn)
+    if protocol == "strict":
+        solved = (np.linalg.norm(goals[..., 2:4] - starts[..., 2:4], axis=-1) < 10.0) & (np.degrees(turn) < 10.0)
+    elif protocol == "moderate":
+        solved = (distance < 20.0) & (np.degrees(turn) < 20.0)
+    else:
+        solved = (distance < TOLERANCE) & (turn < ANGLE)
+    allowed = (np.arange(states.shape[1] - offset) < lengths[:, None] - offset) & ~solved
+    return allowed & (distance >= 50.0) if protocol == "clear-hard" else allowed
 
 
 @cache
@@ -179,19 +249,24 @@ def download() -> None:
 
 
 @cache
-def training_data() -> Recording:
+def training_data(test: Test = LEWM) -> Recording:
     actions, states, lengths = episodes()
-    view = features(states).astype(np.float32)  # Half the memory, and precise enough: the table is 26 tolerances wide.
+    # Half the memory, and precise enough: the table is 51 tolerances wide or less.
+    view = features(states, test).astype(np.float32)
+    goals = view
+    if test != LEWM:
+        goals = clear_lewm.last(features(states, test, agent=False).astype(np.float32), test.hold)
     _, copies = np.unique(states[:, 0], axis=0, return_inverse=True)  # Replays of a demonstration start alike.
-    return Recording(actions, lengths, {"state": View(view, view)}, copies.ravel())
+    return Recording(actions, lengths, {"state": View(view, goals)}, copies.ravel())
 
 
-def features(states: np.ndarray) -> np.ndarray:
-    """(..., 7) states -> (..., 6) the positions of the agent and the block and the block's angle, in tolerances.
+def features(states: np.ndarray, test: Test = LEWM, agent: bool = True) -> np.ndarray:
+    """(..., 7) states -> (..., 6) the positions of the agent and the block and the block's angle, in tolerances of a
+    test. Without the `agent`, (..., 4).
 
     Positions within 20 pixels together are less than 1 apart, and so are angles within 20 degrees, as points on a
     circle. So two states less than 1 apart pass both tests of success.
     """
     angle = states[..., 4].astype(np.float64)
-    turn = np.stack([np.cos(angle), np.sin(angle)], -1) / (2 * np.sin(ANGLE / 2))
-    return np.concatenate([states[..., :4] / TOLERANCE, turn], -1)
+    turn = np.stack([np.cos(angle), np.sin(angle)], -1) / (2 * np.sin(test.angle / 2))
+    return np.concatenate([states[..., 0 if agent else 2 : 4] / test.tolerance, turn], -1)

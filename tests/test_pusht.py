@@ -16,7 +16,7 @@ from make_pusht import SIX_EPISODES, play  # noqa: E402
 from wmaudit import Best, Lookup, Random, Rest, Straight, audit, recorded_solutions, rollout, stats  # noqa: E402
 from wmaudit.benchmarks import find, pusht  # noqa: E402
 from wmaudit.benchmarks.lewm import draw  # noqa: E402
-from wmaudit.benchmarks.pusht import PushT, Table, features, reached  # noqa: E402
+from wmaudit.benchmarks.pusht import STRICT, PushT, Table, features, reached  # noqa: E402
 
 ORIGINAL_PHYSICS = tuple(map(int, pymunk.version.split(".")[:2])) < (7, 4)  # From 7.4 on, a few runs end differently.
 
@@ -110,6 +110,54 @@ def test_states_less_than_one_apart_pass_both_tests_of_success():
     near = np.linalg.norm(features(states) - features(goals), axis=1) < 1
     assert 0.2 < near.mean() < 0.8
     np.testing.assert_array_equal(reached(states, goals)[near], True)
+
+
+def test_strict_test_counts_the_block_alone():
+    """CLEAR-LeWM's strict test: the block within 10 pixels and 10 degrees of its goal, wherever the agent is."""
+    goal = np.array([100.0, 100, 300, 300, 0.1, 0, 0])
+    changes = {
+        (200, -50, 0, 0, 0): True,
+        (0, 0, 9, 0, 0): True,
+        (0, 0, 11, 0, 0): False,
+        (0, 0, 0, 0, np.radians(9)): True,
+        (0, 0, 0, 0, np.radians(11)): False,
+    }
+    states = goal + np.array([[*change, 0, 0] for change in changes])
+    np.testing.assert_array_equal(reached(states, np.tile(goal, (len(states), 1)), STRICT), list(changes.values()))
+
+
+def test_blocks_less_than_one_apart_pass_the_strict_test():
+    rng = np.random.default_rng(0)
+    states = np.zeros((100_000, 7))
+    states[:, :4], states[:, 4] = rng.uniform(0, 512, (100_000, 4)), rng.uniform(0, 2 * np.pi, 100_000)
+    goals = states + rng.normal(0, [100, 100, 5, 5, 0.15, 0, 0], states.shape)
+    goals[:, 4] %= 2 * np.pi
+    near = np.linalg.norm(features(states, STRICT, agent=False) - features(goals, STRICT, agent=False), axis=1) < 1
+    assert 0.2 < near.mean() < 0.8
+    np.testing.assert_array_equal(reached(states, goals, STRICT)[near], True)
+
+
+def test_strict_success_takes_three_steps_in_a_row_at_the_goal(six):
+    """Nothing pushes the block, so it stays at its goal: the task is solved after the third step, not before."""
+    bench = PushT(0, tasks=1, protocol="strict")
+    bench.start = np.array([[100.0, 100, 300, 300, 0.5, 0, 0]])  # The agent rests far from the block.
+    bench.target = bench.start + [[300, 0, 0, 0, 0, 0, 0]]  # The agent's goal does not count.
+    bench.reset()
+    for solved in (False, False, True):
+        bench.step(bench.rest_actions(), np.ones(1, bool))
+        assert bench.success()[0] == solved
+    assert bench.best_actions(bench.budget) is None
+
+
+def test_held_out_tasks_with_copies_in_training(six):
+    """Under CLEAR-LeWM's `clear-standard`, a task is cut from an episode held out of training, but other replays of
+    its demonstration are training data."""
+    result = audit(partial(PushT, tasks=1, protocol="clear-standard"), seeds=[0])
+    assert (result.name, result.episodes, result.heldout) == ("pusht-clear-standard", 5, 1)
+    assert result.cut_from_heldout == result.copies_in_training == 1 and result.cut_from_training == 0
+    assert [check.flagged for check in result.checks() if check.name == "Held-out split"] == [True]
+    with pytest.raises(ValueError, match="unknown protocol 'hard'"):
+        PushT(protocol="hard")
 
 
 def test_replays_of_one_demonstration_are_copies(six):

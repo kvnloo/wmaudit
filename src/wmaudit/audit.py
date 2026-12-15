@@ -18,6 +18,7 @@ from wmaudit.policies import (
     Rest,
     Straight,
     batches,
+    exposed,
     goal_distances,
     sliding_min,
 )
@@ -73,7 +74,7 @@ def reference_policies(bench: Benchmark, seed: int) -> dict[str, Policy]:
     hidden = "own episode hidden" if bench.recording.copies is None else "own episode and copies hidden"
     for view in bench.recording.views:
         policies[f"lookup ({view})"] = Lookup(view, seed=seed)
-        if (bench.source >= 0).any():
+        if exposed(bench).any():  # Otherwise hiding them changes nothing.
             policies[f"lookup ({view}, {hidden})"] = Lookup(view, skip_source=True, seed=seed)
     if bench.best_actions(bench.budget) is not None:
         policies["best possible"] = Best()
@@ -100,9 +101,14 @@ class Audit:
     episodes: int  # Size of the training data.
     frames: int
     copies: bool = False  # Whether some episodes are copies of others, which are hidden with them.
+    heldout: int = 0  # Episodes held out of training, which tasks may be cut from. Not counted in `episodes`.
+    seeds: list[int] = field(default_factory=list)  # The seed of each run, which drew its tasks.
     solved: dict[str, int] = field(default_factory=dict)  # By policy.
+    outcomes: dict[str, str] = field(default_factory=dict)  # By policy, "1" or "0" for each task, run after run.
     solved_at_start: int = 0
     cut_from_training: int = 0
+    cut_from_heldout: int = 0
+    copies_in_training: int = 0  # Tasks cut from a held-out episode that has copies in the training data.
     recorded: int = 0
     recorded_elsewhere: int = 0  # In an episode other than the one the task was cut from and its copies.
     by_size: dict[int, dict[str, int]] = field(default_factory=dict)  # Training episodes -> lookup -> tasks solved.
@@ -180,6 +186,11 @@ class Audit:
                 + (others if self.cut_from_training else ""),
             ),
         ]
+        if self.heldout:
+            cut = f"{share(self.cut_from_heldout)} of tasks were cut from the {self.heldout:,} held-out episodes"
+            copied = f", but {share(self.copies_in_training)} have copies of their episode in training." + others
+            text = cut + (copied if self.copies_in_training else ", which have no copies in training.")
+            checks.append(Check("Held-out split", self.copies_in_training > 0, text))
         if "best possible" in self.solved:
             high = stats.wilson(self.solved["best possible"], self.total)[1]
             ceiling = high < MIN_CEILING, f"The best known policy solves {100 * self.ceiling:.1f}%."
@@ -216,20 +227,29 @@ def audit(
     for seed in seeds:
         bench = make(seed)
         bench.reset()
+        recording, source = bench.recording, bench.source
+        training = recording.training
         if result is None:
-            lengths, copies = bench.recording.lengths, bench.recording.copies is not None
-            result = Audit(bench.name, bench.budget, len(bench.source), 0, len(lengths), int(lengths.sum()), copies)
+            lengths, copies = recording.lengths[training], recording.copies is not None
+            result = Audit(bench.name, bench.budget, len(source), 0, len(lengths), int(lengths.sum()), copies)
+            result.heldout = int((~training).sum())
         result.runs += 1
+        result.seeds.append(seed)
         result.solved_at_start += int(bench.success().sum())
-        cut = int((bench.source >= 0).sum())
+        cut, seen = source >= 0, exposed(bench)
+        held = cut & ~training[np.maximum(source, 0)]
         recorded = int(recorded_solutions(bench).sum())
-        result.cut_from_training += cut
+        result.cut_from_training += int((cut & ~held).sum())
+        result.cut_from_heldout += int(held.sum())
+        result.copies_in_training += int((held & seen).sum())
         result.recorded += recorded
-        result.recorded_elsewhere += int(recorded_solutions(bench, skip_source=True).sum()) if cut else recorded
+        result.recorded_elsewhere += int(recorded_solutions(bench, skip_source=True).sum()) if seen.any() else recorded
         for name, policy in {**reference_policies(bench, seed), **(policies or {})}.items():
-            result.solved[name] = result.solved.get(name, 0) + int(rollout(bench, policy).sum())
+            solved = rollout(bench, policy)
+            result.solved[name] = result.solved.get(name, 0) + int(solved.sum())
+            result.outcomes[name] = result.outcomes.get(name, "") + "".join("01"[int(s)] for s in solved)
         everything = bench.recording
-        for size in (size for size in sizes if size < len(everything.lengths)):
+        for size in (size for size in sizes if size < training.sum()):
             bench.recording = everything.first(size)
             solved = result.by_size.setdefault(size, {})
             for view in everything.views:

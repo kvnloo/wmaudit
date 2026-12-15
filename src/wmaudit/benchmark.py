@@ -35,12 +35,15 @@ class Recording:
         copies: (E,) episodes with the same number are copies of one another, such as replays of one demonstration
             with different noise. Hiding the episode that a task was cut from hides its copies too. By default, no
             episode is a copy of another.
+        heldout: (E,) bool, episodes held out of training. Tasks may be cut from them, but no lookup uses them, and the
+            audit counts only the other episodes as training data. By default, every episode is training data.
     """
 
     actions: np.ndarray
     lengths: np.ndarray
     views: dict[str, View]
     copies: np.ndarray | None = None
+    heldout: np.ndarray | None = None
 
     def __post_init__(self) -> None:
         episodes, frames = self.actions.shape[:2]
@@ -50,6 +53,8 @@ class Recording:
             raise ValueError("lengths needs one entry per episode, none above T, and an episode of at least 2 frames")
         if self.copies is not None and len(self.copies) != episodes:
             raise ValueError("copies needs one entry per episode")
+        if self.heldout is not None and (len(self.heldout) != episodes or self.heldout.all()):
+            raise ValueError("heldout needs one entry per episode, and an episode that is not held out")
         for name, view in self.views.items():
             if view.states.shape[:2] != (episodes, frames) or view.goals.shape[:2] != (episodes, frames):
                 raise ValueError(f"view {name!r} does not have the (episodes, frames) shape of the actions")
@@ -62,11 +67,18 @@ class Recording:
         """(E, T) bool, frames beyond the end of their episode."""
         return np.arange(self.actions.shape[1]) >= self.lengths[:, None]
 
+    @property
+    def training(self) -> np.ndarray:
+        """(E,) bool, episodes that are training data."""
+        return np.ones(len(self.lengths), bool) if self.heldout is None else ~self.heldout
+
     def first(self, episodes: int) -> Recording:
-        """The recording cut down to its first few episodes."""
-        views = {name: View(view.states[:episodes], view.goals[:episodes]) for name, view in self.views.items()}
-        copies = None if self.copies is None else self.copies[:episodes]
-        return Recording(self.actions[:episodes], self.lengths[:episodes], views, copies)
+        """The recording cut down to its first few training episodes, and the held-out episodes among them."""
+        end = int(np.searchsorted(np.cumsum(self.training), episodes)) + 1  # Just after the last one to keep.
+        views = {name: View(view.states[:end], view.goals[:end]) for name, view in self.views.items()}
+        copies = None if self.copies is None else self.copies[:end]
+        heldout = None if self.heldout is None else self.heldout[:end]
+        return Recording(self.actions[:end], self.lengths[:end], views, copies, heldout)
 
 
 class Benchmark:

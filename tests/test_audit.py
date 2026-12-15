@@ -107,6 +107,28 @@ def test_skip_source_hides_the_copies_of_the_own_episode_too():
     )
 
 
+def test_heldout_episodes_are_not_training_data():
+    walk = [0, 1, 2]
+    line = Line(0, 2, [walk, [9, 8]], source=0)
+    line.recording = replace(line.recording, heldout=np.array([True, False]))
+    assert not recorded_solutions(line).any()
+    assert not rollout(line, Lookup()).any()
+    result = audit(lambda seed: line, [0])
+    assert (result.episodes, result.frames, result.heldout) == (1, 2, 1)
+    assert (result.cut_from_training, result.cut_from_heldout, result.copies_in_training) == (0, 1, 0)
+    assert "lookup (state, own episode hidden)" not in result.solved  # Hiding it would change nothing.
+    with pytest.raises(ValueError, match="heldout needs one entry per episode"):
+        replace(line.recording, heldout=np.array([True, True]))
+
+
+def test_less_data_means_fewer_training_episodes():
+    line = Line(0, 2, [[0, 1], [1, 2], [2, 3], [3, 4], [4, 5]])
+    recording = replace(line.recording, heldout=np.array([True, False, True, False, False]))
+    np.testing.assert_array_equal(recording.first(2).heldout, [True, False, True, False])
+    np.testing.assert_array_equal(recording.first(1).lengths, [2, 2])
+    assert len(line.recording.first(2).lengths) == 2
+
+
 def test_solved_at_the_start_counts_and_takes_no_step():
     line = Line(3, 3, [[0, 1]])
     assert rollout(line, Random(np.random.default_rng(0))).all()
@@ -192,6 +214,41 @@ def test_solutions_recorded_in_other_episodes():
     assert flags(result) == ALWAYS | {"Recorded solutions", "Lookup"}
     assert result.recorded == result.recorded_elsewhere == 0.8 * result.total
     assert result.rate("lookup (state)") == pytest.approx(0.8, abs=0.005)
+
+
+def test_heldout_tasks():
+    result = audit(partial(Locks, heldout=0.3), RUNS)
+    assert flags(result) == ALWAYS
+    assert result.cut_from_heldout == 0.3 * result.total
+    assert result.recorded == result.cut_from_training == result.copies_in_training == 0
+    assert (result.heldout, result.episodes) == (30, 100)
+    assert result.rate("lookup (state)") == pytest.approx(0, abs=0.005)
+    assert "lookup (state, own episode hidden)" not in result.solved
+    text = {c.name: c.text for c in result.checks()}["Held-out split"]
+    assert text == "30.0% of tasks were cut from the 30 held-out episodes, which have no copies in training."
+
+
+def test_heldout_tasks_with_copies_in_training():
+    result = audit(partial(Locks, copied=0.3), RUNS)
+    assert flags(result) == ALWAYS | {"Recorded solutions", "Held-out split"}
+    assert result.cut_from_heldout == result.copies_in_training == result.recorded == 0.3 * result.total
+    assert result.recorded_elsewhere == result.cut_from_training == 0
+    assert (result.heldout, result.episodes) == (30, 130)
+    assert result.rate("lookup (state)") == pytest.approx(0.3, abs=0.005)
+    assert result.rate("lookup (state, own episode and copies hidden)") == pytest.approx(0, abs=0.005)
+    assert {c.name: c.text for c in result.checks()}["Held-out split"] == (
+        "30.0% of tasks were cut from the 30 held-out episodes, but 30.0% have copies of their episode in training. "
+        "Without their own episode and its copies, 0.0% still have a recorded solution."
+    )
+
+
+def test_outcomes_of_each_task():
+    result = audit(partial(Locks, recorded=0.5), [3, 4])
+    assert result.seeds == [3, 4]
+    lookup = np.array([c == "1" for c in result.outcomes["lookup (state)"]])
+    kinds = np.concatenate([Locks(seed, recorded=0.5).kind for seed in (3, 4)])
+    np.testing.assert_array_equal(lookup, kinds == "recorded")
+    assert all(len(outcomes) == result.total for outcomes in result.outcomes.values())
 
 
 def test_tasks_that_start_solved():

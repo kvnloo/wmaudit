@@ -45,6 +45,25 @@ def test_fisher_matches_scipy():
         assert stats.fisher(*map(int, (solved[0], tasks[0], solved[1], tasks[1]))) == pytest.approx(expected, abs=1e-9)
 
 
+def test_mcnemar_by_hand():
+    assert stats.mcnemar([1, 1, 1, 1, 1, 0], [0, 0, 0, 0, 0, 0]) == pytest.approx(2 / 32)  # All 5 split one way.
+    assert stats.mcnemar([1, 1, 0], [1, 1, 0]) == 1  # Nothing splits them.
+    assert stats.mcnemar([1, 0], [0, 1]) == 1
+    with pytest.raises(ValueError, match="same tasks"):
+        stats.mcnemar([1, 0], [1])
+
+
+def test_mcnemar_matches_scipy():
+    scipy_stats = pytest.importorskip("scipy.stats")
+    rng = np.random.default_rng(0)
+    for _ in range(200):
+        tasks = int(rng.integers(1, 400))
+        a, b = rng.random(tasks) < rng.random(), rng.random(tasks) < rng.random()
+        only_a, only_b = int((a & ~b).sum()), int((b & ~a).sum())
+        expected = scipy_stats.binomtest(only_a, only_a + only_b).pvalue if only_a + only_b else 1.0
+        assert stats.mcnemar(a.tolist(), b.tolist()) == pytest.approx(expected, abs=1e-9)
+
+
 def test_holm_by_hand():
     assert stats.holm([0.01, 0.04, 0.03]) == pytest.approx([0.03, 0.06, 0.06])
     assert stats.holm([0.5, 0.9]) == [1.0, 1.0]

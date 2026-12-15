@@ -25,6 +25,8 @@ class Locks(Benchmark):
         open: Share of tasks that start solved.
         broken: Share of tasks that no code can solve.
         plain: Share of tasks whose code is all zeros. If there are any, entering zeros is this world's straight line.
+        heldout: Share of tasks cut from an episode that is held out of training, the only recording of that lock.
+        copied: Share of tasks cut from an episode that is held out of training, but has a copy in training.
     """
 
     def __init__(
@@ -38,28 +40,37 @@ class Locks(Benchmark):
         open: float = 0.0,
         broken: float = 0.0,
         plain: float = 0.0,
+        heldout: float = 0.0,
+        copied: float = 0.0,
     ):
         rng = np.random.default_rng(seed)
         self.name, self.budget, self.digits = "locks", notches, digits
-        counts = [round(share * tasks) for share in (leaked, recorded, open, broken, plain)]
+        names = ["leaked", "recorded", "open", "broken", "plain", "heldout", "copied"]
+        counts = [round(share * tasks) for share in (leaked, recorded, open, broken, plain, heldout, copied)]
         if sum(counts) > tasks:
-            raise ValueError("the shares of leaked, recorded, open, broken and plain locks add up to more than 1")
-        kinds = np.repeat(["leaked", "recorded", "open", "broken", "plain"], counts)
+            raise ValueError(f"the shares of {', '.join(names)} locks add up to more than 1")
+        kinds = np.repeat(names, counts)
         self.kind = rng.permutation(np.append(kinds, np.full(tasks - len(kinds), "clean")))
         self.codes = rng.integers(0, digits, (tasks, notches))
         self.codes[self.kind == "broken"] = digits  # A digit that no policy can enter.
         self.codes[self.kind == "plain"] = 0
 
-        # The training data opens the leaked and recorded locks, and as many locks that are not in the tasks.
-        seen = np.flatnonzero(np.isin(self.kind, ["leaked", "recorded"]))
-        others = np.arange(tasks, 2 * tasks)
-        locks = np.append(seen, others)
-        codes = np.append(self.codes[seen], rng.integers(0, digits, (tasks, notches)), 0)
+        # The recording opens the leaked, recorded and held-out locks, and as many locks that are not in the tasks. Then
+        # come the copies of the copied locks.
+        seen = np.flatnonzero(np.isin(self.kind, ["leaked", "recorded", "heldout", "copied"]))
+        others, twice = np.arange(tasks, 2 * tasks), np.flatnonzero(self.kind[seen] == "copied")
+        locks = np.concatenate([seen, others, seen[twice]])
+        codes = np.concatenate([self.codes[seen], rng.integers(0, digits, (tasks, notches)), self.codes[seen[twice]]])
         frames = np.stack([features(locks, np.full(len(locks), t)) for t in range(notches + 1)], 1)
         actions = np.append(codes, np.full((len(locks), 1), REST), 1)[..., None]
-        self.recording = Recording(actions, np.full(len(locks), notches + 1), {"state": View(frames, frames)})
+        copies = heldout = None
+        if np.isin(self.kind, ["heldout", "copied"]).any():
+            heldout = np.isin(np.append(self.kind[seen], np.full(len(locks) - len(seen), "")), ["heldout", "copied"])
+            copies = np.append(np.arange(len(seen) + tasks), twice)
+        lengths, views = np.full(len(locks), notches + 1), {"state": View(frames, frames)}
+        self.recording = Recording(actions, lengths, views, copies, heldout)
         self.source = np.full(tasks, -1)
-        self.source[seen] = np.where(self.kind[seen] == "leaked", np.arange(len(seen)), -1)
+        self.source[seen] = np.where(self.kind[seen] == "recorded", -1, np.arange(len(seen)))
 
     def reset(self) -> None:
         self.notch = np.where(self.kind == "open", self.budget, 0)
