@@ -13,7 +13,7 @@ Share of tasks solved by policies that learn nothing:
 | cube-moderate | 11.3% | 17.3% | 75.3% | 100.0% | 100.0% | n/a | n/a | n/a | n/a | n/a | 100.0% | 100.0% | floor, straight line, lookup, recorded solutions, tasks cut from training, number of tasks |
 | cube-strict | 8.0% | 4.3% | 58.7% | 100.0% | 91.0% | n/a | n/a | n/a | n/a | n/a | n/a | 87.0% | floor, straight line, lookup, recorded solutions, tasks cut from training, number of tasks |
 
-How the 116 published model scores compare with them. Better and worse mean p < 0.05 in McNemar's exact test, which compares them task by task on the same tasks, after Holm's correction for 116 comparisons:
+How the 116 published model scores compare with them. Better and worse mean p < 0.05 in McNemar's exact test, which compares them task by task on the same tasks, after Holm's correction for all comparisons in the same row:
 
 |  | Model better | Unclear | Model worse |
 | --- | ---: | ---: | ---: |

@@ -156,9 +156,11 @@ def tally(verdicts: Verdicts) -> str:
         frozenset({False, True}): "an exact test (McNemar's, task by task, where the models were scored on the tasks "
         "of the audit, and Fisher's elsewhere)",
     }[frozenset(paired)]
+    # A policy that only some of the benchmarks have is compared with fewer scores.
+    alike = all(len(pairs) == total for pairs in verdicts.values())
     text = (
         f"How the {total} published model scores compare with them. Better and worse mean p < {SIGNIFICANT} in "
-        f"{test}, after Holm's correction for {total} comparisons:"
+        f"{test}, after Holm's correction for {f'{total} comparisons' if alike else 'all comparisons in the same row'}:"
     )
     return text + "\n\n" + table(["", "Model better", "Unclear", "Model worse"], rows)
 

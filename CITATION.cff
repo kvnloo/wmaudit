@@ -13,8 +13,8 @@ authors:
 repository-code: https://github.com/plouis01/wmaudit
 url: https://github.com/plouis01/wmaudit
 license: MIT
-version: 0.1.0
-date-released: "2026-12-14"
+version: 0.2.0
+date-released: "2026-12-15"
 keywords:
   - world models
   - JEPA

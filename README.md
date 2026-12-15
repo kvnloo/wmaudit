@@ -21,7 +21,7 @@ from the training data solves all of them.
 
 Give it published scores as well, and it tests every model against these policies.
 
-This is version 0.1. It comes with five real benchmarks: Two-Room, Cube, Push-T, Reacher and Grid9, and with the
+This is version 0.2. It comes with five real benchmarks: Two-Room, Cube, Push-T, Reacher and Grid9, and with the
 stricter protocols that [CLEAR-LeWM](#clear-lewms-protocols) proposes for the first four. You can [run it](#use-it) on
 those, or [on your own](#audit-your-own-benchmark).
 

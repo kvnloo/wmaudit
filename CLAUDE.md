@@ -24,10 +24,11 @@ training data contains the answers, and how large a difference between two model
 - Audit: `.venv/bin/wmaudit tworoom --runs 2` (the commands that write `reports/` are in README.md)
 - CI: `.github/workflows/ci.yml` runs lint and the default tests, on the oldest Python, numpy, MuJoCo, pymunk and
   CleanJepa allowed and the newest.
-- Release: set the new version in `pyproject.toml` and in `CITATION.cff`, with its `date-released`, push, then publish
-  a GitHub release named after it, such as `v0.1.0`. `.github/workflows/release.yml` then builds it and uploads it to
-  PyPI, which trusts that workflow: there is no token. PyPI takes each version only once. People also install `main`
-  from GitHub, so it has to work.
+- Release: set the new version in `pyproject.toml`, in `CITATION.cff`, with its `date-released`, and at the top of
+  README.md, push, then publish a GitHub release named after it, such as `v0.1.0`. `.github/workflows/release.yml` then
+  builds it and uploads it to PyPI, which trusts that workflow: there is no token. PyPI takes each version only once.
+  People also install `main` from GitHub, so it has to work. The JSON reports name the version that made them, so set
+  the version (and reinstall) before making reports that older versions cannot make.
 
 ## Architecture
 

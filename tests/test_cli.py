@@ -81,6 +81,16 @@ def test_scores_task_by_task(tmp_path, capsys):
     assert "To compare task by task, audit the same tasks: --seeds 1 2" in output.err
 
 
+def test_the_report_says_which_comparisons_are_corrected_together(tmp_path, capsys):
+    """Only one of the two benchmarks can head straight for the goal, so that row compares two scores, not four."""
+    scores = tmp_path / "scores.json"
+    scores.write_text(json.dumps({"tasks": 100, "solved": {"locks": {"good": 90, "bad": 10}}}))
+    main([f"{__name__}:leaked", "--runs", "1", "--scores", str(scores)])
+    assert "after Holm's correction for 2 comparisons:" in capsys.readouterr().out
+    main([f"{__name__}:leaky", f"{__name__}:leaked", "--runs", "1", "--scores", str(scores)])
+    assert "after Holm's correction for all comparisons in the same row:" in capsys.readouterr().out
+
+
 def test_scores_for_another_benchmark_give_a_warning(tmp_path, capsys):
     scores = tmp_path / "scores.json"
     scores.write_text(json.dumps({"tasks": 100, "solved": {"lock": {"typo": 3}}}))
