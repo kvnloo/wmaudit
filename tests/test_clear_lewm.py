@@ -1,6 +1,7 @@
 """CLEAR-LeWM's protocols (https://github.com/DavidSunok/CLEAR-LeWM) against its lists of tasks, its random runs and its
 published results. tests/clear_lewm.json holds what these tests need of them, and tests/make_clear_lewm.py makes it."""
 
+import hashlib
 import importlib
 import json
 from pathlib import Path
@@ -8,16 +9,26 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from wmaudit import Rest, rollout
+from wmaudit import Rest, Straight, rollout
 from wmaudit.benchmarks import clear_lewm, find
+from wmaudit.benchmarks.tworoom import legal
 from wmaudit.policies import exposed
 from wmaudit.report import Scores
 
 HERE = Path(__file__).parent
 CLEAR = json.loads((HERE / "clear_lewm.json").read_text())
 PUBLISHED = json.loads((HERE.parent / "scores" / "clear-lewm-v1.json").read_text())
-PACKAGES = {"pusht": "pymunk", "reacher": "mujoco", "cube": "mujoco"}
-ACTIONS = {"pusht": 2, "reacher": 2, "cube": 5}  # Numbers in an action.
+PACKAGES = {"pusht": "pymunk", "reacher": "mujoco", "cube": "mujoco"}  # Two-Room needs none, and no download.
+ACTIONS = {"tworoom": 2, "pusht": 2, "reacher": 2, "cube": 5}  # Numbers in an action.
+
+
+def cases(kind: str) -> list:
+    """The (name, seed) of everything of a kind in clear_lewm.json. Only the tests of Two-Room are quick."""
+    return [
+        pytest.param(name, int(seed), marks=[] if name.startswith("tworoom") else pytest.mark.slow)
+        for name, seeds in CLEAR[kind].items()
+        for seed in seeds
+    ]
 
 
 class PairedRandom(Rest):
@@ -37,9 +48,10 @@ class PairedRandom(Rest):
 def make(name: str, seed: int):
     """Build a benchmark by name, or skip the test if its packages or its training data are missing."""
     world = name.split("-")[0]
-    pytest.importorskip(PACKAGES[world])
-    if not importlib.import_module(f"wmaudit.benchmarks.{world}").DATA.exists():
-        pytest.skip(f"needs the training data: run `wmaudit {world}` once")
+    if world in PACKAGES:
+        pytest.importorskip(PACKAGES[world])
+        if not importlib.import_module(f"wmaudit.benchmarks.{world}").DATA.exists():
+            pytest.skip(f"needs the training data: run `wmaudit {world}` once")
     ((_, function),) = find(name).items()
     return function(seed)
 
@@ -75,6 +87,8 @@ def test_published_runs():
     scores = Scores(PUBLISHED["tasks"], PUBLISHED["solved"], PUBLISHED["seeds"], PUBLISHED["outcomes"])
     assert scores.seeds == [0, 1, 42] and scores.tasks == 300
     assert {name: len(models) for name, models in scores.solved.items()} == {
+        "tworoom-moderate": 15,
+        "tworoom-strict": 15,
         "pusht-moderate": 15,
         "pusht-strict": 15,
         "reacher-moderate": 13,  # Neither GCBC nor DINOv2 LeWM ran on Reacher.
@@ -86,8 +100,7 @@ def test_published_runs():
     assert scores.solved["reacher-strict"]["LeWM"] == older["solved"]["reacher-strict"]["LeWM"] == 261
 
 
-@pytest.mark.slow
-@pytest.mark.parametrize("name, seed", [(name, int(seed)) for name, lists in CLEAR["tasks"].items() for seed in lists])
+@pytest.mark.parametrize("name, seed", cases("tasks"))
 def test_tasks_are_the_ones_that_clear_lewm_draws(name, seed):
     """Those of its manifests: v0.9 for `moderate` and `strict`, and the older lists for the other protocols."""
     bench = make(name, seed)
@@ -95,14 +108,14 @@ def test_tasks_are_the_ones_that_clear_lewm_draws(name, seed):
     assert starts == CLEAR["tasks"][name][str(seed)]
 
 
-@pytest.mark.slow
-@pytest.mark.parametrize("name, seed", [(name, int(seed)) for name, runs in CLEAR["random"].items() for seed in runs])
+@pytest.mark.parametrize("name, seed", cases("random"))
 def test_random_runs_replay_task_for_task(name, seed):
     """Replayed with the same random numbers, CLEAR-LeWM's random actions solve the tasks that they solved in its runs.
     So the tasks, their starts, the physics and the tests of success agree.
 
-    Push-T's agree on every task, Reacher's too. On Cube, the hand knocks the cube about at random, so small differences
-    in the physics grow: CLEAR-LeWM ran MuJoCo 3.8.1, and with 4.1 here, 4 of the 600 runs end differently.
+    Two-Room's agree on every task, and so do Push-T's and Reacher's. On Cube, the hand knocks the cube about at random,
+    so small differences in the physics grow: CLEAR-LeWM ran MuJoCo 3.8.1, and with 4.1 here, 4 of the 600 runs end
+    differently.
     """
     world = name.split("-")[0]
     solved = rollout(make(name, seed), PairedRandom(seed, ACTIONS[world]))
@@ -113,6 +126,40 @@ def test_random_runs_replay_task_for_task(name, seed):
     else:
         allowed = 3 if world == "cube" else 0
     assert (solved != published).sum() <= allowed
+
+
+@pytest.mark.parametrize(
+    "protocol, blocked, passed, detours", [("moderate", 167, 161, (6, 6)), ("strict", 173, 163, (7, 10))]
+)
+def test_walking_straight_in_two_room(protocol, blocked, passed, detours):
+    """On more than half of the 300 tasks, the wall is in the way of the straight line. But an agent that heads straight
+    for the goal slides along the wall, and nearly always into the door. Of the few tasks where it gets stuck, each
+    SADL+INTACT model solves most."""
+    benches = [make(f"tworoom-{protocol}", seed) for seed in PUBLISHED["seeds"]]
+    wall = np.concatenate([~legal(bench.start, bench.target) for bench in benches])
+    solved = np.concatenate([rollout(bench, Straight()) for bench in benches])
+    assert solved[~wall].all()
+    assert (wall.sum(), solved[wall].sum()) == (blocked, passed)
+    models = PUBLISHED["outcomes"][f"tworoom-{protocol}"]
+    better = [(np.array(list(models[name]))[~solved] == "1").sum() for name in models if "INTACT" in name]
+    assert (len(better), min(better), max(better)) == (12, *detours)
+
+
+@pytest.mark.parametrize("name, seed", cases("tworoom_positions"))
+def test_random_runs_go_the_same_way(name, seed):
+    """On Two-Room, CLEAR-LeWM's runs also list where the agent was after every step. It goes the same way here, to the
+    last bit. Random actions solve few of these tasks, so the outcomes alone would say little about the wall."""
+
+    class Watched(PairedRandom):
+        def act(self, bench, active, steps_left):
+            before.append(bench.position), moves.append(active)
+            return super().act(bench, active, steps_left)
+
+    bench, before, moves = make(name, seed), [], []
+    rollout(bench, Watched(seed, 2))
+    places, seen = np.stack([*before, bench.position], 1), np.stack([*moves, np.ones(len(bench.source), bool)], 1)
+    digest = hashlib.sha256(places[seen].astype("<f4").tobytes()).hexdigest()
+    assert digest == CLEAR["tworoom_positions"][name][str(seed)]
 
 
 @pytest.mark.slow

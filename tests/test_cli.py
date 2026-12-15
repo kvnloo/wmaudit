@@ -110,6 +110,7 @@ def test_mistakes_in_the_scores_show_before_the_audit(content, tmp_path, capsys)
 MISTAKES = [
     ["nothing"],
     ["tworoom-from-10"],
+    ["tworoom-clear-hard"],
     ["grid9-l3-far"],
     ["no.such.module:make"],
     [f"{__name__}:absent"],

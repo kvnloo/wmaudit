@@ -1,6 +1,8 @@
-"""The Two-Room adapter against LeWM's published data, its own sampler, and what others measured."""
+"""The Two-Room adapter against LeWM's published data, its own sampler, CLEAR-LeWM's wall, and what others measured.
+tests/test_clear_lewm.py has CLEAR-LeWM's tasks and random runs."""
 
 import hashlib
+from dataclasses import replace
 from pathlib import Path
 
 import numpy as np
@@ -8,7 +10,26 @@ import pytest
 
 from wmaudit import Best, Lookup, Random, Rest, Straight, rollout, stats
 from wmaudit.benchmarks import find
-from wmaudit.benchmarks.tworoom import PATCH, SIZE, SPEED, TwoRoom, episodes, features, move, render, thumbnails
+from wmaudit.benchmarks.tworoom import (
+    LEWM,
+    PATCH,
+    SIZE,
+    SPEED,
+    STRICT,
+    TwoRoom,
+    clear,
+    clear_starts,
+    episodes,
+    features,
+    goal_features,
+    legal,
+    move,
+    render,
+    room,
+    slide,
+    thumbnails,
+)
+from wmaudit.policies import Distance, goal_distances, sliding_min
 
 # What LeWM's eval.py prints as `random_episode_indices`, with its settings for Two-Room (seed 42).
 PUBLISHED_ROWS = """
@@ -188,13 +209,121 @@ def test_what_lewm_finds_hard():
     assert np.concatenate([rollout(bench, Straight()) for bench in benches])[same_room].all()
 
 
-def test_other_goals_and_budgets():
-    ((name, make),) = find("tworoom-50-100").items()
+@pytest.mark.parametrize("name, tasks", [("tworoom-50-100", 50), ("tworoom-50-100-strict", 100)])
+def test_other_goals_and_budgets(name, tasks):
+    ((_, make),) = find(name).items()
     bench, (positions, _, _) = make(0), episodes()
-    assert (bench.name, bench.budget) == (name, 100)
+    assert (bench.name, bench.budget, len(bench.source)) == (name, 100, tasks)
     np.testing.assert_array_equal(bench.target, positions[bench.source, bench.frame + 50])
     with pytest.raises(ValueError, match="longest episode has 101 frames"):
-        TwoRoom(offset=101)
+        TwoRoom(offset=101, protocol=bench.protocol)
+
+
+def test_older_protocols_are_refused():
+    """CLEAR-LeWM's `clear-id`, `clear-standard` and `clear-hard` keep LeWM's wall. Only the other worlds have them."""
+    with pytest.raises(ValueError, match="unknown protocol 'clear-id': use one of moderate, strict"):
+        TwoRoom(protocol="clear-id")
+
+
+@pytest.mark.parametrize(
+    "y, with_lewms_wall, with_the_new_wall",
+    [
+        (49, (200, 49), (200, 49)),  # The whole agent fits through the door.
+        (60, (200, 60), (193.8765, 56)),  # Only its centre does. With the new wall, it slides around the corner.
+        (100, (99.5, 100), (100, 100)),  # It faces the wall.
+    ],
+)
+def test_walking_right_into_either_wall(y, with_lewms_wall, with_the_new_wall):
+    """For 22 steps from x = 90. CLEAR-LeWM's `resolve_motion` gives the numbers for the new wall."""
+    for rule, expected in ((move, with_lewms_wall), (slide, with_the_new_wall)):
+        here = np.array([[90, y]], np.float32)
+        for _ in range(22):
+            here = rule(here, np.array([[1, 0]]))
+        np.testing.assert_allclose(here, [expected], rtol=0, atol=0.001)
+
+
+def test_ways_that_the_new_wall_allows():
+    """The cases of CLEAR-LeWM's own tests, in its tests/test_tworoom_topology.py. The last one starts in the wall."""
+    before = np.array([[90, 49], [90, 60], [90, 100], [90, 70], [107.9, 61]])
+    after = np.array([[130, 49], [130, 60], [130, 100], [130, 55], [108, 61]])
+    assert legal(before, after).tolist() == [True, False, False, False, False]
+
+
+def test_no_step_goes_through_the_new_wall():
+    """So where CLEAR-LeWM's strict protocol wants every step to be legal, it is enough to end up in the right room."""
+    rng = np.random.default_rng(0)
+    here = rng.uniform((90, 21), (134, 80), (20_000, 2)).astype(np.float32)
+    here = here[clear(here)]
+    ahead, crossed = rng.uniform(-1.5, 1.5, here.shape), 0
+    for _ in range(20):
+        there = slide(here, ahead + rng.normal(0, 0.3, here.shape))
+        assert legal(here, there).all()
+        crossed += (room(here) * room(there) < 0).sum()
+        here = there
+    assert crossed > 1000
+
+
+def test_strict_success_takes_the_right_room():
+    """All three agents are within 8 pixels of the goal: one in the other room, one on the line, one in the goal's."""
+    for protocol, expected in (("moderate", [True, True, True]), ("strict", [False, False, True])):
+        bench = TwoRoom(tasks=3, protocol=protocol)
+        bench.position = np.array([[109, 49], [112, 49], [113, 49]], np.float32)
+        bench.target = np.full((3, 2), (116, 49), np.float32)
+        assert bench.success().tolist() == expected
+        apart = np.linalg.norm(goal_features(bench.position, "state", bench.test) - bench.goal("state"), axis=1)
+        assert (apart < 1).tolist() == expected
+
+
+@pytest.mark.parametrize(
+    "protocol, test, starts, sources", [("moderate", LEWM, 8294, 1415), ("strict", STRICT, 8325, 1421)]
+)
+def test_recorded_actions_still_work_with_the_new_wall(protocol, test, starts, sources):
+    """On every task that CLEAR-LeWM could draw. Its manifests say how many frames and episodes it can choose from."""
+    allowed, (positions, actions, _) = clear_starts(test, 25), episodes()
+    assert (allowed.sum(), allowed.any(1).sum()) == (starts, sources)
+    bench = TwoRoom(protocol=protocol)
+    bench.source, bench.frame = np.nonzero(allowed)
+    bench.start, bench.target = positions[bench.source, bench.frame], positions[bench.source, bench.frame + 25]
+    assert rollout(bench, Best()).all()
+    here = bench.start
+    for step in range(25):
+        here = slide(here, actions[bench.source, bench.frame + step])
+    assert 1.9 < np.linalg.norm(here - bench.target, axis=1).max() < 2
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("protocol, share", [("moderate", 0.85), ("strict", 0.64)])
+def test_recorded_solutions_with_the_new_wall(protocol, share):
+    """`recorded_solutions` compares only where recorded pieces start and end, so it also finds some that the new wall
+    blocks. Here, 50 of those that it finds in other episodes are replayed for each of CLEAR-LeWM's tasks, up to the
+    last frame that matches the goal. Most of them solve it, and on every task some do."""
+    rng, solved = np.random.default_rng(0), []
+    for seed in (0, 1, 42):
+        bench = TwoRoom(seed, protocol=protocol)
+        bench.reset()
+        to_start = Distance(bench.recording.views["state"].states, bench.recording.padding)(bench.state("state"))
+        to_goal = goal_distances(bench, "state", skip_source=True)
+        found = to_start[..., :-1] + sliding_min(to_goal[..., 1:], bench.budget) < 1
+        pieces = [(task, *piece) for task in range(100) for piece in rng.choice(np.argwhere(found[task]), 50)]
+        ends = [to_start[task, e, f] + to_goal[task, e, f + 1 : f + 1 + bench.budget] < 1 for task, e, f in pieces]
+        length = np.array([np.flatnonzero(end)[-1] + 1 for end in ends])
+        task, bench.source, bench.frame = np.array(pieces).T
+        bench.start, bench.target = bench.start[task], bench.target[task]
+        bench.reset()
+        reached = np.zeros(len(task), bool)
+        for step in range(bench.budget):
+            bench.step(bench.best_actions(bench.budget - step), step < length)
+            reached |= bench.success()
+        solved.append(reached.reshape(-1, 50))
+    assert np.concatenate(solved).any(1).all()
+    assert np.mean(solved) == pytest.approx(share, abs=0.01)
+
+
+def test_recorded_ways_into_the_other_room():
+    """The new wall allows 5% of those that take 25 steps. A task without a tolerance never starts solved."""
+    positions, _, lengths = episodes()
+    ways = (room(positions[:, :-25]) * room(positions[:, 25:]) < 0) & (np.arange(76) < lengths[:, None] - 25)
+    assert (ways.sum(), clear_starts(replace(LEWM, tolerance=0.0), 25).sum()) == (170_318, 8327)
 
 
 def test_success_takes_a_step():
@@ -218,12 +347,13 @@ def test_reference_policies_on_the_published_tasks():
     assert rollout(bench, Lookup("state", skip_source=True)).all()
 
 
-def test_distances_between_images_are_in_tolerances():
+@pytest.mark.parametrize("test", [LEWM, STRICT])
+def test_distances_between_images_are_in_tolerances(test):
     """On open floor, images of agents one tolerance apart differ by about 1, and nearer agents by less."""
     rng = np.random.default_rng(0)
     here, angle = rng.uniform((145, 110), (180, 180), (1000, 2)), rng.uniform(0, 2 * np.pi, 1000)
-    there = here + 16 * np.stack([np.cos(angle), np.sin(angle)], 1)
-    halfway = (here + there) / 2
-    distance = [np.linalg.norm(features(here, "pixels") - features(x, "pixels"), axis=1) for x in (halfway, there)]
+    there = here + test.tolerance * np.stack([np.cos(angle), np.sin(angle)], 1)
+    images = [features(x, "pixels", test) for x in (here, (here + there) / 2, there)]
+    distance = [np.linalg.norm(images[0] - x, axis=1) for x in images[1:]]
     assert distance[1].mean() == pytest.approx(1, abs=0.02) and distance[1].std() < 0.1
     assert (distance[0] < distance[1]).all()

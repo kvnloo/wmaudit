@@ -22,8 +22,8 @@ from the training data solves all of them.
 Give it published scores as well, and it tests every model against these policies.
 
 This is version 0.1. It comes with five real benchmarks: Two-Room, Cube, Push-T, Reacher and Grid9, and with the
-stricter protocols that [CLEAR-LeWM](#clear-lewms-protocols) proposes for Cube, Push-T and Reacher. You can [run
-it](#use-it) on those, or [on your own](#audit-your-own-benchmark).
+stricter protocols that [CLEAR-LeWM](#clear-lewms-protocols) proposes for the first four. You can [run it](#use-it) on
+those, or [on your own](#audit-your-own-benchmark).
 
 ## Two-Room
 
@@ -81,8 +81,9 @@ What LeWM finds hard is distance, not the wall. A single score hides that. Over 
 Walking straight solves every task whose goal is in the same room.
 
 This does not show that the models memorise, or that they cannot plan. LeWM's paper calls Two-Room its simplest world
-and reports three others. But a score on Two-Room cannot tell planning from walking straight, or from memory. The full
-report is in [reports/tworoom.md](https://github.com/plouis01/wmaudit/blob/main/reports/tworoom.md).
+and reports three others. But a score on Two-Room cannot tell planning from walking straight, or from memory. That holds
+for [CLEAR-LeWM's stricter tasks](#clear-lewms-protocols) too, whose goals are all in the other room. The full report is
+in [reports/tworoom.md](https://github.com/plouis01/wmaudit/blob/main/reports/tworoom.md).
 
 ## Cube
 
@@ -254,22 +255,24 @@ score on LeWM's Reacher, strict or not, cannot show that a model plans. The full
 ## CLEAR-LeWM's protocols
 
 [CLEAR-LeWM](https://github.com/DavidSunok/CLEAR-LeWM) makes LeWM's evaluation stricter. Its moderate protocol leaves
-out the tasks that start solved, and cuts each task from another episode. In Reacher, it also checks for success only
-when an action ends. Its strict protocol asks for the goal to be held as well: in Push-T, the block alone within 10
-pixels and 10 degrees, three steps in a row; in Reacher, the fingertip within 1 cm, two steps in a row; in Cube, the
-cube within 3 cm and 15 degrees, up to its symmetries, three steps in a row. CLEAR-LeWM ran 15 models on three lists of
-100 tasks for each world and protocol, and published how each task went: LeWM's released model, twelve SADL+INTACT
-models (two kinds of training, three training seeds, two ways of planning), GCBC Joint LeWM and DINOv2 No-Proprio LeWM.
-The last two have no Reacher model. Its protocols for Two-Room also change how the agent collides with the wall, so
-`wmaudit` leaves them out.
+out the tasks that start solved, and cuts each task from another episode. In Two-Room, every goal is in the other room,
+and the whole agent has to fit through the door, not just its centre. In Reacher, success is checked only when an action
+ends. Its strict protocol asks for more: in Two-Room, the agent within 8 pixels of the goal, not 16, and in the goal's
+room; in Push-T, the block alone within 10 pixels and 10 degrees, three steps in a row; in Reacher, the fingertip within
+1 cm, two steps in a row; in Cube, the cube within 3 cm and 15 degrees, up to its symmetries, three steps in a row.
+CLEAR-LeWM ran 15 models on three lists of 100 tasks for each world and protocol, and published how each task went:
+LeWM's released model, twelve SADL+INTACT models (two kinds of training, three training seeds, two ways of planning),
+GCBC Joint LeWM and DINOv2 No-Proprio LeWM. The last two have no Reacher model.
 
-`wmaudit` draws the same lists with the same seeds (`pusht-strict --seeds 0 1 42` and the like), and all 18 come out
-task for task. Replayed with the same random numbers, CLEAR-LeWM's random actions end the same way on 1,796 of their
-1,800 tasks: the other four are Cube tasks, and CLEAR-LeWM ran another version of MuJoCo. So the 86 published scores
+`wmaudit` draws the same lists with the same seeds (`pusht-strict --seeds 0 1 42` and the like), and all 24 come out
+task for task. Replayed with the same random numbers, CLEAR-LeWM's random actions end the same way on 2,396 of their
+2,400 tasks: the other four are Cube tasks, and CLEAR-LeWM ran another version of MuJoCo. So the 116 published scores
 can be compared with the reference policies on the same tasks, task by task:
 
 | World and protocol | Random actions | Straight to the goal | Lookup | Lookup, without the task's episode | LeWM | Best published |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Two-Room, moderate | 6% | 98% | 99% | 99.7% | 83% | 99.7% |
+| Two-Room, strict | 1% | 97% | 99% | 99% | 51% | 99% |
 | Push-T, moderate | 3% | 34% | 99.7% | 63% | 87% | 91% |
 | Push-T, strict | 3% | 15% | 98% | 49% | 70% | 80% |
 | Reacher, moderate | 9% | 99% | 100% | 100% | 80% | 99% |
@@ -281,9 +284,15 @@ Each policy ran on the 300 tasks of each row, as did the models. In Push-T, the 
 without the 101 replays of its demonstration. In Reacher, heading straight for the goal brakes near it, because these
 tests want an action to end at the goal. All the best published scores are SADL+INTACT's.
 
-- **No published model is clearly better than copying.** On every protocol, the lookup solves 98% to 100%. Of the 86
-  published scores, 62 are clearly below it, and none above. The lookup knows the exact state and the models see
+- **No published model is clearly better than copying.** On every protocol, the lookup solves 98% to 100%. Of the 116
+  published scores, 70 are clearly below it, and none above. The lookup knows the exact state and the models see
   images, so this does not show that they memorise. But no score here can show that a model plans.
+- **Two-Room takes next to no planning, though every goal is in the other room.** On 340 of the 600 tasks, the wall is
+  in the way of the straight line. But an agent that heads straight for the goal slides along the wall, and nearly
+  always into the door. That solves 98% and 97%, and LeWM, GCBC and DINOv2 are clearly below it. SADL+INTACT's models
+  solve most of the 16 tasks where the agent gets stuck, but with so few of those, none is clearly above the straight
+  line. The lookup needs no more than images here: comparing those, it solves 99.7% and 99% without the task's own
+  episode.
 - **Push-T's tasks take more than heading for the goal, but the replays give them away.** Heading straight for the goal
   solves 34% and 15%, and 13 of the 15 models are clearly better than that, under both protocols. Without the replays
   of the task's demonstration, the lookup solves 63% and 49%, less than the best models. But the models trained on
@@ -410,9 +419,9 @@ The first time, that reads 64 MB of LeWM's training data from [a copy on Hugging
 Face](https://huggingface.co/datasets/fracapuano/lewm-reacher) and keeps 48 MB of them in `~/.cache/wmaudit`. Then it
 takes about a minute and a half. Names such as `reacher-50-100` work as well.
 
-Cube, Push-T and Reacher also take CLEAR-LeWM's protocols: `cube-moderate`, `pusht-strict`, `reacher-clear-hard` and the
-like. Each seed draws a list of 100 tasks as CLEAR-LeWM does: seeds 0, 1 and 42 give the lists in its `manifests/v0.9`
-for `moderate` and `strict`, and seed 42 those of its older protocols.
+These four worlds also take CLEAR-LeWM's protocols: `tworoom-strict`, `pusht-moderate` and the like. All but Two-Room
+take its older ones too, such as `reacher-clear-hard`. Each seed draws a list of 100 tasks as CLEAR-LeWM does: seeds 0,
+1 and 42 give the lists in its `manifests/v0.9` for `moderate` and `strict`, and seed 42 those of its older protocols.
 
 Grid9 needs CleanJepa:
 
@@ -428,7 +437,7 @@ wmaudit grid9-l0
 `grid9-far` runs all four.
 
 These commands wrote the nine full reports. Most of them read the `scores` folder, so run them in a clone of this
-repository. On an Apple M2, they take about 60, 80, 150, 120, 16, 45, 30, 10 and 10 minutes:
+repository. On an Apple M2, they take about 60, 80, 150, 120, 16, 55, 30, 10 and 10 minutes:
 
 ```bash
 wmaudit tworoom tworoom-50-100 tworoom-75-150 --sizes 10 30 100 300 1000 --scores scores/tworoom-lewm-paper.json --out reports/tworoom
@@ -451,7 +460,7 @@ wmaudit reacher-strict --runs 10 --sizes 10 30 100 300 1000 --scores scores/reac
 ```
 
 ```bash
-wmaudit pusht-moderate pusht-strict reacher-moderate reacher-strict cube-moderate cube-strict --seeds 0 1 42 --scores scores/clear-lewm-v1.json --out reports/clear-lewm
+wmaudit tworoom-moderate tworoom-strict pusht-moderate pusht-strict reacher-moderate reacher-strict cube-moderate cube-strict --seeds 0 1 42 --scores scores/clear-lewm-v1.json --out reports/clear-lewm
 ```
 
 ```bash
@@ -471,7 +480,7 @@ install `mujoco==3.5.0`, which needs Python 3.13 or older. From version 3.7 on, 
 The Push-T report was made with pymunk 7.3.1 for the same reason, so install `pymunk==7.3.1` to get its numbers. From
 version 7.4 on, about 1 run in 8,000 ends differently. The two reports on CLEAR-LeWM's protocols were made with MuJoCo
 4.1.0 and pymunk 7.4.0. CLEAR-LeWM ran MuJoCo 3.8.1 and pymunk 7.2.0, but its random runs end the same way here on all
-but 4 of 1,800 tasks.
+but 4 of 2,400 tasks.
 
 A file of published scores says how many tasks each model solved:
 

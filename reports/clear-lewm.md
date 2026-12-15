@@ -2,23 +2,118 @@
 
 Share of tasks solved by policies that learn nothing:
 
-| Benchmark | Do nothing | Random actions | Straight to the goal | Lookup (state) | Lookup (state, own episode and copies hidden) | Lookup (state, own episode hidden) | Lookup (pose) | Lookup (pose, own episode hidden) | Best possible | Solution in training data | Flags |
-| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- |
-| pusht-moderate | 0.0% | 3.0% | 33.7% | 99.7% | 63.3% | n/a | n/a | n/a | 99.7% | 100.0% | lookup, recorded solutions, tasks cut from training, number of tasks |
-| pusht-strict | 0.3% | 3.3% | 15.0% | 98.3% | 49.0% | n/a | n/a | n/a | n/a | 88.0% | lookup, recorded solutions, tasks cut from training, number of tasks |
-| reacher-moderate | 2.0% | 8.7% | 98.7% | 100.0% | n/a | 100.0% | 99.7% | 96.3% | 100.0% | 100.0% | floor, straight line, lookup, recorded solutions, tasks cut from training, number of tasks |
-| reacher-strict | 3.0% | 12.0% | 100.0% | 100.0% | n/a | 100.0% | 97.0% | 92.0% | n/a | 82.7% | floor, straight line, lookup, recorded solutions, tasks cut from training, number of tasks |
-| cube-moderate | 11.3% | 17.3% | 75.3% | 100.0% | n/a | 100.0% | n/a | n/a | 100.0% | 100.0% | floor, straight line, lookup, recorded solutions, tasks cut from training, number of tasks |
-| cube-strict | 8.0% | 4.3% | 58.7% | 100.0% | n/a | 91.0% | n/a | n/a | n/a | 87.0% | floor, straight line, lookup, recorded solutions, tasks cut from training, number of tasks |
+| Benchmark | Do nothing | Random actions | Straight to the goal | Lookup (state) | Lookup (state, own episode hidden) | Lookup (pixels) | Lookup (pixels, own episode hidden) | Lookup (state, own episode and copies hidden) | Lookup (pose) | Lookup (pose, own episode hidden) | Best possible | Solution in training data | Flags |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- |
+| tworoom-moderate | 0.0% | 6.3% | 98.0% | 99.0% | 99.7% | 99.0% | 99.7% | n/a | n/a | n/a | 100.0% | 100.0% | straight line, lookup, recorded solutions, tasks cut from training, number of tasks |
+| tworoom-strict | 0.0% | 1.3% | 96.7% | 99.3% | 99.0% | 100.0% | 99.3% | n/a | n/a | n/a | 100.0% | 100.0% | straight line, lookup, recorded solutions, tasks cut from training, number of tasks |
+| pusht-moderate | 0.0% | 3.0% | 33.7% | 99.7% | n/a | n/a | n/a | 63.3% | n/a | n/a | 99.7% | 100.0% | lookup, recorded solutions, tasks cut from training, number of tasks |
+| pusht-strict | 0.3% | 3.3% | 15.0% | 98.3% | n/a | n/a | n/a | 49.0% | n/a | n/a | n/a | 88.0% | lookup, recorded solutions, tasks cut from training, number of tasks |
+| reacher-moderate | 2.0% | 8.7% | 98.7% | 100.0% | 100.0% | n/a | n/a | n/a | 99.7% | 96.3% | 100.0% | 100.0% | floor, straight line, lookup, recorded solutions, tasks cut from training, number of tasks |
+| reacher-strict | 3.0% | 12.0% | 100.0% | 100.0% | 100.0% | n/a | n/a | n/a | 97.0% | 92.0% | n/a | 82.7% | floor, straight line, lookup, recorded solutions, tasks cut from training, number of tasks |
+| cube-moderate | 11.3% | 17.3% | 75.3% | 100.0% | 100.0% | n/a | n/a | n/a | n/a | n/a | 100.0% | 100.0% | floor, straight line, lookup, recorded solutions, tasks cut from training, number of tasks |
+| cube-strict | 8.0% | 4.3% | 58.7% | 100.0% | 91.0% | n/a | n/a | n/a | n/a | n/a | n/a | 87.0% | floor, straight line, lookup, recorded solutions, tasks cut from training, number of tasks |
 
-How the 86 published model scores compare with them. Better and worse mean p < 0.05 in McNemar's exact test, which compares them task by task on the same tasks, after Holm's correction for 86 comparisons:
+How the 116 published model scores compare with them. Better and worse mean p < 0.05 in McNemar's exact test, which compares them task by task on the same tasks, after Holm's correction for 116 comparisons:
 
 |  | Model better | Unclear | Model worse |
 | --- | ---: | ---: | ---: |
-| Against random actions | 81 | 5 | 0 |
-| Against straight to the goal | 50 | 18 | 18 |
-| Against lookup (state) | 0 | 24 | 62 |
+| Against random actions | 111 | 5 | 0 |
+| Against straight to the goal | 50 | 42 | 24 |
+| Against lookup (state) | 0 | 46 | 70 |
+| Against lookup (pixels) | 0 | 18 | 12 |
 | Against lookup (pose) | 0 | 17 | 9 |
+
+## tworoom-moderate
+
+3 runs of 100 tasks, budget of 50 steps, 10,000 training episodes (920,809 frames).
+
+| Policy | Solved | 95% interval |
+| --- | ---: | ---: |
+| Do nothing | 0.0% | 0.0 to 1.3 |
+| Random actions | 6.3% | 4.1 to 9.7 |
+| Straight to the goal | 98.0% | 95.7 to 99.1 |
+| Lookup (state) | 99.0% | 97.1 to 99.7 |
+| Lookup (state, own episode hidden) | 99.7% | 98.1 to 99.9 |
+| Lookup (pixels) | 99.0% | 97.1 to 99.7 |
+| Lookup (pixels, own episode hidden) | 99.7% | 98.1 to 99.9 |
+| Best possible | 100.0% | 98.7 to 100.0 |
+
+| Check | Verdict | Finding |
+| --- | --- | --- |
+| Solved at the start | ok | 0.0% of tasks start at their goal. |
+| Floor | ok | Doing nothing or acting at random solves 6.3%. Read scores from there, not 0. |
+| Straight line | **flag** | Heading straight for the goal solves 98.0%. At most the other 2.0% take planning. |
+| Lookup | **flag** | Copying recorded actions solves 99.0% (state), 99.0% (pixels). Memory alone can explain a score up to that. |
+| Recorded solutions | **flag** | The training data contains a solution to 100.0% of tasks. |
+| Tasks cut from training | **flag** | 100.0% of tasks were cut from training episodes. Without their own episode, 100.0% still have a recorded solution. |
+| Ceiling | ok | The best known policy solves 100.0%. |
+| Number of tasks | **flag** | With 100 tasks, two models must differ by about 20 points to be told apart reliably (80% power). Seeing a 10-point difference takes 392 tasks. |
+
+Published model scores, on the 300 tasks of this audit (seeds 0, 1 and 42), compared task by task:
+
+| Model | Solved | Against random actions, 6.3% | Against straight to the goal, 98.0% | Against lookup (state), 99.0% | Against lookup (pixels), 99.0% |
+| --- | ---: | --- | --- | --- | --- |
+| SADL+INTACT joint, training seed 3072, Guarded A | 100% | +93 points, better (p < 0.001) | +2 points, unclear (p = 1) | +1 points, unclear (p = 1) | +1 points, unclear (p = 1) |
+| SADL+INTACT joint, training seed 3073, Direct | 100% | +93 points, better (p < 0.001) | +2 points, unclear (p = 1) | +1 points, unclear (p = 1) | +1 points, unclear (p = 1) |
+| SADL+INTACT joint, training seed 3073, Guarded A | 100% | +93 points, better (p < 0.001) | +2 points, unclear (p = 1) | +1 points, unclear (p = 1) | +1 points, unclear (p = 1) |
+| SADL+INTACT joint, training seed 3074, Guarded A | 100% | +93 points, better (p < 0.001) | +2 points, unclear (p = 1) | +1 points, unclear (p = 1) | +1 points, unclear (p = 1) |
+| SADL+INTACT task-specific, training seed 3072, Direct | 100% | +93 points, better (p < 0.001) | +2 points, unclear (p = 1) | +1 points, unclear (p = 1) | +1 points, unclear (p = 1) |
+| SADL+INTACT task-specific, training seed 3072, Guarded A | 100% | +93 points, better (p < 0.001) | +2 points, unclear (p = 1) | +1 points, unclear (p = 1) | +1 points, unclear (p = 1) |
+| SADL+INTACT task-specific, training seed 3074, Direct | 100% | +93 points, better (p < 0.001) | +2 points, unclear (p = 1) | +1 points, unclear (p = 1) | +1 points, unclear (p = 1) |
+| SADL+INTACT joint, training seed 3072, Direct | 99% | +93 points, better (p < 0.001) | +1 points, unclear (p = 1) | +0 points, unclear (p = 1) | +0 points, unclear (p = 1) |
+| SADL+INTACT joint, training seed 3074, Direct | 99% | +93 points, better (p < 0.001) | +1 points, unclear (p = 1) | +0 points, unclear (p = 1) | +0 points, unclear (p = 1) |
+| SADL+INTACT task-specific, training seed 3074, Guarded A | 99% | +93 points, better (p < 0.001) | +1 points, unclear (p = 1) | +0 points, unclear (p = 1) | +0 points, unclear (p = 1) |
+| SADL+INTACT task-specific, training seed 3073, Direct | 98% | +92 points, better (p < 0.001) | +0 points, unclear (p = 1) | -1 points, unclear (p = 1) | -1 points, unclear (p = 1) |
+| SADL+INTACT task-specific, training seed 3073, Guarded A | 96% | +90 points, better (p < 0.001) | -2 points, unclear (p = 1) | -3 points, unclear (p = 1) | -3 points, unclear (p = 0.92) |
+| LeWM | 83% | +77 points, better (p < 0.001) | -15 points, worse (p < 0.001) | -16 points, worse (p < 0.001) | -16 points, worse (p < 0.001) |
+| DINOv2 No-Proprio LeWM | 44% | +37 points, better (p < 0.001) | -54 points, worse (p < 0.001) | -55 points, worse (p < 0.001) | -55 points, worse (p < 0.001) |
+| GCBC Joint LeWM | 16% | +10 points, better (p = 0.0018) | -82 points, worse (p < 0.001) | -83 points, worse (p < 0.001) | -83 points, worse (p < 0.001) |
+
+## tworoom-strict
+
+3 runs of 100 tasks, budget of 50 steps, 10,000 training episodes (920,809 frames).
+
+| Policy | Solved | 95% interval |
+| --- | ---: | ---: |
+| Do nothing | 0.0% | 0.0 to 1.3 |
+| Random actions | 1.3% | 0.5 to 3.4 |
+| Straight to the goal | 96.7% | 94.0 to 98.2 |
+| Lookup (state) | 99.3% | 97.6 to 99.8 |
+| Lookup (state, own episode hidden) | 99.0% | 97.1 to 99.7 |
+| Lookup (pixels) | 100.0% | 98.7 to 100.0 |
+| Lookup (pixels, own episode hidden) | 99.3% | 97.6 to 99.8 |
+| Best possible | 100.0% | 98.7 to 100.0 |
+
+| Check | Verdict | Finding |
+| --- | --- | --- |
+| Solved at the start | ok | 0.0% of tasks start at their goal. |
+| Floor | ok | Doing nothing or acting at random solves 1.3%. Read scores from there, not 0. |
+| Straight line | **flag** | Heading straight for the goal solves 96.7%. At most the other 3.3% take planning. |
+| Lookup | **flag** | Copying recorded actions solves 99.3% (state), 100.0% (pixels). Memory alone can explain a score up to that. |
+| Recorded solutions | **flag** | The training data contains a solution to 100.0% of tasks. |
+| Tasks cut from training | **flag** | 100.0% of tasks were cut from training episodes. Without their own episode, 100.0% still have a recorded solution. |
+| Ceiling | ok | The best known policy solves 100.0%. |
+| Number of tasks | **flag** | With 100 tasks, two models must differ by about 20 points to be told apart reliably (80% power). Seeing a 10-point difference takes 392 tasks. |
+
+Published model scores, on the 300 tasks of this audit (seeds 0, 1 and 42), compared task by task:
+
+| Model | Solved | Against random actions, 1.3% | Against straight to the goal, 96.7% | Against lookup (state), 99.3% | Against lookup (pixels), 100.0% |
+| --- | ---: | --- | --- | --- | --- |
+| SADL+INTACT joint, training seed 3074, Guarded A | 99% | +98 points, better (p < 0.001) | +3 points, unclear (p = 0.75) | +0 points, unclear (p = 1) | -1 points, unclear (p = 1) |
+| SADL+INTACT task-specific, training seed 3074, Guarded A | 99% | +98 points, better (p < 0.001) | +3 points, unclear (p = 1) | +0 points, unclear (p = 1) | -1 points, unclear (p = 1) |
+| SADL+INTACT joint, training seed 3072, Guarded A | 99% | +98 points, better (p < 0.001) | +2 points, unclear (p = 1) | +0 points, unclear (p = 1) | -1 points, unclear (p = 1) |
+| SADL+INTACT task-specific, training seed 3072, Guarded A | 99% | +98 points, better (p < 0.001) | +2 points, unclear (p = 1) | +0 points, unclear (p = 1) | -1 points, unclear (p = 1) |
+| SADL+INTACT joint, training seed 3073, Guarded A | 98% | +96 points, better (p < 0.001) | +1 points, unclear (p = 1) | -2 points, unclear (p = 1) | -2 points, unclear (p = 0.27) |
+| SADL+INTACT task-specific, training seed 3072, Direct | 97% | +96 points, better (p < 0.001) | +0 points, unclear (p = 1) | -2 points, unclear (p = 1) | -3 points, unclear (p = 0.07) |
+| SADL+INTACT joint, training seed 3074, Direct | 97% | +95 points, better (p < 0.001) | +0 points, unclear (p = 1) | -3 points, unclear (p = 1) | -3 points, worse (p = 0.039) |
+| SADL+INTACT task-specific, training seed 3073, Guarded A | 97% | +95 points, better (p < 0.001) | +0 points, unclear (p = 1) | -3 points, unclear (p = 1) | -3 points, worse (p = 0.039) |
+| SADL+INTACT joint, training seed 3072, Direct | 95% | +94 points, better (p < 0.001) | -2 points, unclear (p = 1) | -4 points, unclear (p = 0.11) | -5 points, worse (p = 0.0013) |
+| SADL+INTACT task-specific, training seed 3074, Direct | 95% | +94 points, better (p < 0.001) | -2 points, unclear (p = 1) | -4 points, unclear (p = 0.11) | -5 points, worse (p = 0.0013) |
+| SADL+INTACT joint, training seed 3073, Direct | 94% | +93 points, better (p < 0.001) | -2 points, unclear (p = 1) | -5 points, worse (p = 0.035) | -6 points, worse (p < 0.001) |
+| SADL+INTACT task-specific, training seed 3073, Direct | 94% | +92 points, better (p < 0.001) | -3 points, unclear (p = 1) | -6 points, worse (p = 0.011) | -6 points, worse (p < 0.001) |
+| LeWM | 51% | +50 points, better (p < 0.001) | -45 points, worse (p < 0.001) | -48 points, worse (p < 0.001) | -49 points, worse (p < 0.001) |
+| DINOv2 No-Proprio LeWM | 26% | +24 points, better (p < 0.001) | -71 points, worse (p < 0.001) | -74 points, worse (p < 0.001) | -74 points, worse (p < 0.001) |
+| GCBC Joint LeWM | 7% | +5 points, better (p = 0.011) | -90 points, worse (p < 0.001) | -93 points, worse (p < 0.001) | -93 points, worse (p < 0.001) |
 
 ## pusht-moderate
 
@@ -104,8 +199,8 @@ Published model scores, on the 300 tasks of this audit (seeds 0, 1 and 42), comp
 | SADL+INTACT joint, training seed 3073, Direct | 72% | +69 points, better (p < 0.001) | +57 points, better (p < 0.001) | -26 points, worse (p < 0.001) |
 | SADL+INTACT joint, training seed 3072, Guarded A | 71% | +68 points, better (p < 0.001) | +56 points, better (p < 0.001) | -27 points, worse (p < 0.001) |
 | LeWM | 70% | +67 points, better (p < 0.001) | +55 points, better (p < 0.001) | -28 points, worse (p < 0.001) |
-| DINOv2 No-Proprio LeWM | 9% | +5 points, better (p = 0.022) | -6 points, unclear (p = 0.24) | -90 points, worse (p < 0.001) |
-| GCBC Joint LeWM | 7% | +4 points, unclear (p = 0.14) | -8 points, unclear (p = 0.08) | -91 points, worse (p < 0.001) |
+| DINOv2 No-Proprio LeWM | 9% | +5 points, better (p = 0.022) | -6 points, unclear (p = 0.68) | -90 points, worse (p < 0.001) |
+| GCBC Joint LeWM | 7% | +4 points, unclear (p = 0.14) | -8 points, unclear (p = 0.19) | -91 points, worse (p < 0.001) |
 
 ## reacher-moderate
 
@@ -139,14 +234,14 @@ Published model scores, on the 300 tasks of this audit (seeds 0, 1 and 42), comp
 | --- | ---: | --- | --- | --- | --- |
 | SADL+INTACT task-specific, training seed 3073, Direct | 99% | +90 points, better (p < 0.001) | +0 points, unclear (p = 1) | -1 points, unclear (p = 1) | -1 points, unclear (p = 1) |
 | SADL+INTACT task-specific, training seed 3072, Direct | 98% | +90 points, better (p < 0.001) | +0 points, unclear (p = 1) | -2 points, unclear (p = 1) | -1 points, unclear (p = 1) |
-| SADL+INTACT joint, training seed 3074, Direct | 97% | +89 points, better (p < 0.001) | -1 points, unclear (p = 1) | -3 points, unclear (p = 0.18) | -2 points, unclear (p = 0.59) |
-| SADL+INTACT joint, training seed 3073, Direct | 97% | +88 points, better (p < 0.001) | -2 points, unclear (p = 1) | -3 points, unclear (p = 0.094) | -3 points, unclear (p = 0.34) |
-| SADL+INTACT task-specific, training seed 3072, Guarded A | 96% | +88 points, better (p < 0.001) | -2 points, unclear (p = 0.83) | -4 points, worse (p = 0.024) | -3 points, unclear (p = 0.11) |
-| SADL+INTACT task-specific, training seed 3073, Guarded A | 96% | +87 points, better (p < 0.001) | -3 points, unclear (p = 0.49) | -4 points, worse (p = 0.0063) | -4 points, worse (p = 0.0093) |
-| SADL+INTACT task-specific, training seed 3074, Direct | 95% | +86 points, better (p < 0.001) | -4 points, unclear (p = 0.24) | -5 points, worse (p = 0.0017) | -5 points, worse (p = 0.0093) |
-| SADL+INTACT joint, training seed 3072, Direct | 95% | +86 points, better (p < 0.001) | -4 points, unclear (p = 0.19) | -5 points, worse (p < 0.001) | -5 points, worse (p = 0.0055) |
-| SADL+INTACT joint, training seed 3072, Guarded A | 92% | +83 points, better (p < 0.001) | -7 points, worse (p = 0.0034) | -8 points, worse (p < 0.001) | -8 points, worse (p < 0.001) |
-| SADL+INTACT joint, training seed 3074, Guarded A | 91% | +82 points, better (p < 0.001) | -8 points, worse (p < 0.001) | -9 points, worse (p < 0.001) | -9 points, worse (p < 0.001) |
+| SADL+INTACT joint, training seed 3074, Direct | 97% | +89 points, better (p < 0.001) | -1 points, unclear (p = 1) | -3 points, unclear (p = 0.34) | -2 points, unclear (p = 0.59) |
+| SADL+INTACT joint, training seed 3073, Direct | 97% | +88 points, better (p < 0.001) | -2 points, unclear (p = 1) | -3 points, unclear (p = 0.17) | -3 points, unclear (p = 0.34) |
+| SADL+INTACT task-specific, training seed 3072, Guarded A | 96% | +88 points, better (p < 0.001) | -2 points, unclear (p = 1) | -4 points, worse (p = 0.046) | -3 points, unclear (p = 0.11) |
+| SADL+INTACT task-specific, training seed 3073, Guarded A | 96% | +87 points, better (p < 0.001) | -3 points, unclear (p = 1) | -4 points, worse (p = 0.012) | -4 points, worse (p = 0.0093) |
+| SADL+INTACT task-specific, training seed 3074, Direct | 95% | +86 points, better (p < 0.001) | -4 points, unclear (p = 0.69) | -5 points, worse (p = 0.0032) | -5 points, worse (p = 0.0093) |
+| SADL+INTACT joint, training seed 3072, Direct | 95% | +86 points, better (p < 0.001) | -4 points, unclear (p = 0.47) | -5 points, worse (p = 0.0017) | -5 points, worse (p = 0.0055) |
+| SADL+INTACT joint, training seed 3072, Guarded A | 92% | +83 points, better (p < 0.001) | -7 points, worse (p = 0.0077) | -8 points, worse (p < 0.001) | -8 points, worse (p < 0.001) |
+| SADL+INTACT joint, training seed 3074, Guarded A | 91% | +82 points, better (p < 0.001) | -8 points, worse (p = 0.0015) | -9 points, worse (p < 0.001) | -9 points, worse (p < 0.001) |
 | SADL+INTACT joint, training seed 3073, Guarded A | 90% | +81 points, better (p < 0.001) | -9 points, worse (p < 0.001) | -10 points, worse (p < 0.001) | -10 points, worse (p < 0.001) |
 | SADL+INTACT task-specific, training seed 3074, Guarded A | 90% | +81 points, better (p < 0.001) | -9 points, worse (p < 0.001) | -10 points, worse (p < 0.001) | -10 points, worse (p < 0.001) |
 | LeWM | 80% | +71 points, better (p < 0.001) | -19 points, worse (p < 0.001) | -20 points, worse (p < 0.001) | -20 points, worse (p < 0.001) |
@@ -181,16 +276,16 @@ Published model scores, on the 300 tasks of this audit (seeds 0, 1 and 42), comp
 | Model | Solved | Against random actions, 12.0% | Against straight to the goal, 100.0% | Against lookup (state), 100.0% | Against lookup (pose), 97.0% |
 | --- | ---: | --- | --- | --- | --- |
 | SADL+INTACT joint, training seed 3074, Direct | 99% | +87 points, better (p < 0.001) | -1 points, unclear (p = 1) | -1 points, unclear (p = 1) | +2 points, unclear (p = 1) |
-| SADL+INTACT task-specific, training seed 3074, Direct | 99% | +87 points, better (p < 0.001) | -1 points, unclear (p = 0.83) | -1 points, unclear (p = 1) | +2 points, unclear (p = 1) |
-| SADL+INTACT task-specific, training seed 3072, Direct | 98% | +86 points, better (p < 0.001) | -2 points, unclear (p = 0.56) | -2 points, unclear (p = 1) | +1 points, unclear (p = 1) |
-| SADL+INTACT task-specific, training seed 3073, Direct | 98% | +86 points, better (p < 0.001) | -2 points, unclear (p = 0.56) | -2 points, unclear (p = 1) | +1 points, unclear (p = 1) |
-| SADL+INTACT task-specific, training seed 3073, Guarded A | 98% | +86 points, better (p < 0.001) | -2 points, unclear (p = 0.34) | -2 points, unclear (p = 0.59) | +1 points, unclear (p = 1) |
-| SADL+INTACT joint, training seed 3072, Direct | 98% | +86 points, better (p < 0.001) | -2 points, unclear (p = 0.23) | -2 points, unclear (p = 0.33) | +1 points, unclear (p = 1) |
-| SADL+INTACT joint, training seed 3073, Direct | 98% | +86 points, better (p < 0.001) | -2 points, unclear (p = 0.23) | -2 points, unclear (p = 0.33) | +1 points, unclear (p = 1) |
-| SADL+INTACT task-specific, training seed 3072, Guarded A | 97% | +85 points, better (p < 0.001) | -3 points, unclear (p = 0.13) | -3 points, unclear (p = 0.18) | +0 points, unclear (p = 1) |
-| SADL+INTACT joint, training seed 3074, Guarded A | 95% | +83 points, better (p < 0.001) | -5 points, worse (p = 0.0024) | -5 points, worse (p = 0.0033) | -2 points, unclear (p = 1) |
-| SADL+INTACT joint, training seed 3072, Guarded A | 95% | +83 points, better (p < 0.001) | -5 points, worse (p < 0.001) | -5 points, worse (p < 0.001) | -2 points, unclear (p = 1) |
-| SADL+INTACT joint, training seed 3073, Guarded A | 95% | +83 points, better (p < 0.001) | -5 points, worse (p < 0.001) | -5 points, worse (p < 0.001) | -2 points, unclear (p = 1) |
+| SADL+INTACT task-specific, training seed 3074, Direct | 99% | +87 points, better (p < 0.001) | -1 points, unclear (p = 1) | -1 points, unclear (p = 1) | +2 points, unclear (p = 1) |
+| SADL+INTACT task-specific, training seed 3072, Direct | 98% | +86 points, better (p < 0.001) | -2 points, unclear (p = 1) | -2 points, unclear (p = 1) | +1 points, unclear (p = 1) |
+| SADL+INTACT task-specific, training seed 3073, Direct | 98% | +86 points, better (p < 0.001) | -2 points, unclear (p = 1) | -2 points, unclear (p = 1) | +1 points, unclear (p = 1) |
+| SADL+INTACT task-specific, training seed 3073, Guarded A | 98% | +86 points, better (p < 0.001) | -2 points, unclear (p = 1) | -2 points, unclear (p = 1) | +1 points, unclear (p = 1) |
+| SADL+INTACT joint, training seed 3072, Direct | 98% | +86 points, better (p < 0.001) | -2 points, unclear (p = 0.61) | -2 points, unclear (p = 0.64) | +1 points, unclear (p = 1) |
+| SADL+INTACT joint, training seed 3073, Direct | 98% | +86 points, better (p < 0.001) | -2 points, unclear (p = 0.61) | -2 points, unclear (p = 0.64) | +1 points, unclear (p = 1) |
+| SADL+INTACT task-specific, training seed 3072, Guarded A | 97% | +85 points, better (p < 0.001) | -3 points, unclear (p = 0.32) | -3 points, unclear (p = 0.34) | +0 points, unclear (p = 1) |
+| SADL+INTACT joint, training seed 3074, Guarded A | 95% | +83 points, better (p < 0.001) | -5 points, worse (p = 0.0054) | -5 points, worse (p = 0.0062) | -2 points, unclear (p = 1) |
+| SADL+INTACT joint, training seed 3072, Guarded A | 95% | +83 points, better (p < 0.001) | -5 points, worse (p = 0.0014) | -5 points, worse (p = 0.0017) | -2 points, unclear (p = 1) |
+| SADL+INTACT joint, training seed 3073, Guarded A | 95% | +83 points, better (p < 0.001) | -5 points, worse (p = 0.0014) | -5 points, worse (p = 0.0017) | -2 points, unclear (p = 1) |
 | SADL+INTACT task-specific, training seed 3074, Guarded A | 94% | +82 points, better (p < 0.001) | -6 points, worse (p < 0.001) | -6 points, worse (p < 0.001) | -3 points, unclear (p = 1) |
 | LeWM | 87% | +75 points, better (p < 0.001) | -13 points, worse (p < 0.001) | -13 points, worse (p < 0.001) | -10 points, worse (p < 0.001) |
 
@@ -278,5 +373,5 @@ Published model scores, on the 300 tasks of this audit (seeds 0, 1 and 42), comp
 | SADL+INTACT joint, training seed 3074, Guarded A | 85% | +80 points, better (p < 0.001) | +26 points, better (p < 0.001) | -15 points, worse (p < 0.001) |
 | SADL+INTACT task-specific, training seed 3074, Guarded A | 84% | +80 points, better (p < 0.001) | +26 points, better (p < 0.001) | -16 points, worse (p < 0.001) |
 | LeWM | 22% | +18 points, better (p < 0.001) | -37 points, worse (p < 0.001) | -78 points, worse (p < 0.001) |
-| DINOv2 No-Proprio LeWM | 13% | +9 points, better (p = 0.0016) | -46 points, worse (p < 0.001) | -87 points, worse (p < 0.001) |
+| DINOv2 No-Proprio LeWM | 13% | +9 points, better (p = 0.0018) | -46 points, worse (p < 0.001) | -87 points, worse (p < 0.001) |
 | GCBC Joint LeWM | 4% | -1 points, unclear (p = 1) | -55 points, worse (p < 0.001) | -96 points, worse (p < 0.001) |

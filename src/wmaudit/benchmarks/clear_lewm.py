@@ -12,16 +12,17 @@ import hashlib
 
 import numpy as np
 
-PROTOCOLS = ("moderate", "strict", "clear-id", "clear-standard", "clear-hard")
+CURRENT = ("moderate", "strict")  # Those of its specification and its published results.
+PROTOCOLS = (*CURRENT, "clear-id", "clear-standard", "clear-hard")
 HELD_OUT = ("clear-standard", "clear-hard")
 TASKS = 100  # In each of its lists of tasks.
 FRACTION = 0.2  # Of the episodes, held out of training.
 
 
-def check(protocol: str | None) -> None:
-    """Raise an error unless `protocol` is one of CLEAR-LeWM's protocols, or None for LeWM's own tasks."""
-    if protocol not in (None, *PROTOCOLS):
-        raise ValueError(f"unknown protocol {protocol!r}: use one of {', '.join(PROTOCOLS)}")
+def check(protocol: str | None, known: tuple[str, ...] = PROTOCOLS) -> None:
+    """Raise an error unless `protocol` is one of the `known` ones, or None for LeWM's own tasks."""
+    if protocol not in (None, *known):
+        raise ValueError(f"unknown protocol {protocol!r}: use one of {', '.join(known)}")
 
 
 def sample(

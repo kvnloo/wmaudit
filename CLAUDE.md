@@ -51,11 +51,11 @@ training data contains the answers, and how large a difference between two model
   `tests/test_tworoom.py`, those on the kinds of Cube tasks, on Cube's episodes and on the tasks of other papers from
   `tests/test_cube.py`, those on the kinds of Push-T tasks, its demonstrations and LeWM's 50 tasks from
   `tests/test_pusht.py`, those on CLEAR-LeWM's Reacher tasks and on Reacher's training data from
-  `tests/test_reacher.py`, and those on CLEAR-LeWM's lists of tasks, random runs and held-out split from
-  `tests/test_clear_lewm.py`. Those on goals 24 steps ahead are from larger samples, because 1,000 tasks can be 3 points
-  off: `TwoRoom(0, 100_000, 24)`, and `Cube(seed, 50, 24)`, `PushT(seed, 50, 24)` and `Reacher(seed, 50, 24)` for seeds
-  0 to 99, with random actions drawn from `default_rng([seed, 1])` in Reacher. Regenerate the reports and run the slow
-  tests when the lookup or an adapter changes.
+  `tests/test_reacher.py`, and those on CLEAR-LeWM's lists of tasks, random runs, held-out split and the wall in its
+  Two-Room tasks from `tests/test_clear_lewm.py`. Those on goals 24 steps ahead are from larger samples, because 1,000
+  tasks can be 3 points off: `TwoRoom(0, 100_000, 24)`, and `Cube(seed, 50, 24)`, `PushT(seed, 50, 24)` and
+  `Reacher(seed, 50, 24)` for seeds 0 to 99, with random actions drawn from `default_rng([seed, 1])` in Reacher.
+  Regenerate the reports and run the slow tests when the lookup or an adapter changes.
 - `tests/test_readme.py` runs both Python examples in README.md, so keep them complete.
 
 ## Gotchas
@@ -74,6 +74,17 @@ training data contains the answers, and how large a difference between two model
   Keep their tests to a few tasks.
 - `lewm_tworoom/recording.npz` (3.4 MB) stands for LeWM's 12.8 GB file: `move` gives back its positions bit for bit.
   Keep the rules in float32 and in the same order of operations, or the hashes in `tests/test_tworoom.py` fail.
+- Two-Room has two walls. `move` is LeWM's: only the agent's centre has to be level with the door. `slide` is
+  CLEAR-LeWM's, for its moderate and strict protocols: the whole agent has to fit, and it slides along the wall. `slide`
+  computes in float64 between positions in float32, in the order of CLEAR-LeWM's `resolve_motion`. That way its random
+  runs go the same way to the last bit: `tests/clear_lewm.json` has a hash of where the agent was in each.
+- Two-Room's training data was recorded with LeWM's wall. CLEAR-LeWM cuts its tasks from the pieces that its own wall
+  allows as well: 5% of those that take 25 steps into the other room. Their actions still solve every task, but end up
+  to 2 pixels from the goal. `recorded_solutions` also finds pieces that the new wall blocks (see `tworoom.py`).
+- CLEAR-LeWM's strict Two-Room test also wants a legal way through the door. With its wall there is no other way into
+  the goal's room, so `success` checks only the distance and the room.
+- Some Two-Room episodes start up to 7 pixels outside the border, which is at 21 and 203. So `clear` checks the border
+  as well. Without that, CLEAR-LeWM's lists came out right by luck, but from 5 starts too many.
 - Two-Room, Cube and Push-T count success only after a step (`start_counts = False`), like stable-worldmodel.
 - stable-worldmodel put goals `offset - 1` steps ahead before version 0.1.0 (so probably in LeWM's paper), and `offset`
   since then.
@@ -105,15 +116,17 @@ training data contains the answers, and how large a difference between two model
   so that the lookup copies segments that stay at the goal for two steps. Test it against CLEAR-LeWM's
   `results/v1.0.0/runs`, not its `results/reference/reacher-strict-*`, which use an older definition.
 - CLEAR-LeWM's random actions are stable-worldmodel's `RandomPolicy`, seeded like the list of tasks: one float32 draw
-  of (100, A) actions per step from `default_rng(seed)`. `tests/test_clear_lewm.py` replays its 18 random runs task for
+  of (100, A) actions per step from `default_rng(seed)`. `tests/test_clear_lewm.py` replays its 24 random runs task for
   task, so its 1 of 100 on strict Reacher with seed 0 is a rare draw, not a bug.
 - CLEAR-LeWM's protocols (`benchmarks/clear_lewm.py`): `moderate` and `strict` are the ones its specification and its
   results cover, with lists in `manifests/v0.9` (the same as v0.5 and v0.8) for seeds 0, 1 and 42. Its top-level
   seed-42 lists of those two use older definitions. `clear-id`, `clear-standard` and `clear-hard` are older protocols
   with lists for seed 42 only and no published runs. They keep LeWM's test of success on Push-T and Reacher, whatever
-  their `sustained_steps` says, and want 4 cm and 15 degrees, not up to the cube's symmetries, for 5 steps on Cube.
-- CLEAR-LeWM ran pymunk 7.2.0 and MuJoCo 3.8.1. Its random runs replay on every task of Push-T and Reacher, but with
-  MuJoCo 4.1, 4 of its 600 Cube runs end differently: the hand knocks the cube about, and small differences grow.
+  their `sustained_steps` says, and want 4 cm and 15 degrees, not up to the cube's symmetries, for 5 steps on Cube. On
+  Two-Room they keep LeWM's wall and test, and `TwoRoom` does not have them.
+- CLEAR-LeWM ran pymunk 7.2.0 and MuJoCo 3.8.1. Its random runs replay on every task of Two-Room, Push-T and Reacher,
+  but with MuJoCo 4.1, 4 of its 600 Cube runs end differently: the hand knocks the cube about, and small differences
+  grow.
 - CLEAR-LeWM holds out episodes one by one (`clear_lewm.held_out`), so no Push-T demonstration is held out whole:
   every held-out task keeps 67 to 92 of the other 100 replays of its demonstration in training.
 - Under the strict test, Cube's view describes the cube's orientation by the sum of the fourth tensor powers of its
@@ -130,7 +143,8 @@ training data contains the answers, and how large a difference between two model
 - @src/wmaudit/report.py - the Markdown report, comparison with published scores
 - @src/wmaudit/policies.py - the lookup and the other reference policies
 - @src/wmaudit/benchmark.py - the interface for new benchmarks
-- @src/wmaudit/benchmarks/tworoom.py - adapter for LeWM's Two-Room, whose tasks are cut from training episodes
+- @src/wmaudit/benchmarks/tworoom.py - adapter for LeWM's Two-Room, whose tasks are cut from training episodes.
+  `tworoom-moderate` and `tworoom-strict` follow CLEAR-LeWM's protocols, with its wall
 - @src/wmaudit/benchmarks/cube.py - adapter for LeWM's Cube, a robot arm in MuJoCo. Its tasks are cut the same way, or
   all start at the same frame: `cube-from-10` is a test of grasping
 - @src/wmaudit/benchmarks/pusht.py - adapter for LeWM's Push-T, rebuilt on pymunk. Its tasks are cut from training
@@ -145,9 +159,9 @@ training data contains the answers, and how large a difference between two model
 - @scores/cube-lewm-paper.json, @scores/pusht-lewm-paper.json and @scores/reacher-lewm-paper.json - the same for Cube,
   Push-T and Reacher
 - @scores/reacher-strict-clear-lewm.json - LeWM's released model on CLEAR-LeWM's 300 strict Reacher tasks
-- @scores/clear-lewm-v1.json - every model of CLEAR-LeWM v1.0.0 on its 300 moderate and strict tasks of Push-T, Reacher
-  and Cube, task by task, for `--seeds 0 1 42`
-- @src/wmaudit/benchmarks/clear_lewm.py - how CLEAR-LeWM draws tasks and holds out episodes. Push-T, Reacher and Cube
-  take a `protocol`: `pusht-strict`, `cube-moderate`, `reacher-clear-hard` and the like
+- @scores/clear-lewm-v1.json - every model of CLEAR-LeWM v1.0.0 on its 300 moderate and strict tasks of Two-Room,
+  Push-T, Reacher and Cube, task by task, for `--seeds 0 1 42`
+- @src/wmaudit/benchmarks/clear_lewm.py - how CLEAR-LeWM draws tasks and holds out episodes. Two-Room, Push-T, Reacher
+  and Cube take a `protocol`: `tworoom-strict`, `cube-moderate`, `reacher-clear-hard` and the like
 - tests/wm_eval/tworoom.csv - 600 new Two-Room tasks, and how LeWM, random actions and an expert did on each of them in
   the original world (published by wm-eval)

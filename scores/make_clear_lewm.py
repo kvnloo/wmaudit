@@ -14,7 +14,9 @@ from pathlib import Path
 
 RELEASE = "18275b66b26899ea451ecdfacf4710a7c3062e5c"  # CLEAR-LeWM v1.0.0.
 SEEDS = [0, 1, 42]
-BENCHMARKS = ["pusht-moderate", "pusht-strict", "reacher-moderate", "reacher-strict", "cube-moderate", "cube-strict"]
+BENCHMARKS = [
+    f"{world}-{protocol}" for world in ("tworoom", "pusht", "reacher", "cube") for protocol in ("moderate", "strict")
+]
 
 
 def name(label: str) -> str:
