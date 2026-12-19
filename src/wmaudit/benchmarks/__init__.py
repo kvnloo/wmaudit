@@ -18,7 +18,8 @@ GOALS = r"(-(?P<offset>\d+)-(?P<budget>\d+))?"
 CLEAR = r"(-(?P<protocol>moderate|strict|clear-id|clear-standard|clear-hard))?"  # CLEAR-LeWM's protocols.
 NAMES = (
     "tworoom, cube, cube-from-10, pusht, reacher, tworoom-strict, pusht-moderate, reacher-clear-hard and the like, "
-    "grid9, grid9-l0 to grid9-l5, grid9-far, grid9-l0-far, locks or module:function"
+    "grid9, grid9-l0 to grid9-l5, grid9-far, grid9-l0-far, grid9-multimaze-l1, grid9-multimaze-l2, "
+    "grid9-multimaze-l1-seen, grid9-multimaze-l2-seen, locks or module:function"
 )
 
 
@@ -30,7 +31,9 @@ def find(name: str) -> dict[str, Callable[[int], Benchmark]]:
     episode), `tworoom-strict`, `pusht-moderate`, `reacher-50-100-clear-hard` and the like (CLEAR-LeWM's protocols:
     `moderate` and `strict` on all four worlds, and `clear-id`, `clear-standard` and `clear-hard` on Cube, Push-T and
     Reacher), `grid9-l0` to `grid9-l5`, `grid9` for all six, `grid9-l0-far` and the like (CleanJepa's distant goals, on
-    L0, L1, L2 and L4), `grid9-far` for those four, `locks`, and `module:function` for your own.
+    L0, L1, L2 and L4), `grid9-far` for those four, `grid9-multimaze-l1`, `grid9-multimaze-l2`,
+    `grid9-multimaze-l1-seen`, `grid9-multimaze-l2-seen` (and `grid9-multimaze` / `grid9-multimaze-seen`),
+    `locks`, and `module:function` for your own.
     """
     if name == "locks":
         from wmaudit.benchmarks.locks import Locks
@@ -60,6 +63,13 @@ def find(name: str) -> dict[str, Callable[[int], Benchmark]]:
             from wmaudit.benchmarks.reacher import Reacher
 
         return {name: partial(Reacher, protocol=match["protocol"], **numbers(match))}
+    if match := re.fullmatch(r"grid9-multimaze(-(?P<level>l[12]))?(?P<seen>-seen)?", name):
+        from wmaudit.benchmarks.grid9_multimaze import MULTIMAZE_LEVELS, Grid9MultiMazeOOD
+
+        split = "seen" if match["seen"] else "unseen"
+        levels = [match["level"]] if match["level"] else MULTIMAZE_LEVELS
+        suffix = "-seen" if split == "seen" else ""
+        return {f"grid9-multimaze-{level}{suffix}": partial(Grid9MultiMazeOOD, level, split) for level in levels}
     if match := re.fullmatch(r"grid9(-(?P<level>l[0-5]))?(?P<far>-far)?", name):
         far, allowed = bool(match["far"]), GRID9_FAR if match["far"] else GRID9
         if match["level"] not in (None, *allowed):
